@@ -157,6 +157,7 @@ public class SalesInvoiceService {
         return new SalesInvoiceSummaryDTO(
                 salesInvoice.getId(),
                 salesInvoice.getNumber(),
+                salesInvoice.getCreatedAt(),
                 salesInvoice.getIssueDate(),
                 salesInvoice.getTotal(),
                 salesInvoice.getStatus(),

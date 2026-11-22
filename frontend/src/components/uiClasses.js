@@ -19,3 +19,10 @@ export const TYPE_STYLES = {
     COMPANY: 'bg-blue-50 text-blue-700',
     COMMUNITY: 'bg-amber-50 text-amber-700',
 };
+
+export const INVOICE_STATUS_STYLES = {
+    DRAFT: 'bg-slate-100 text-slate-700',
+    PENDING: 'bg-amber-50 text-amber-700',
+    PAID: 'bg-green-50 text-green-700',
+    CANCELLED: 'bg-red-50 text-red-700',
+};

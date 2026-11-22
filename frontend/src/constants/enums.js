@@ -38,6 +38,26 @@ export const PAYMENT_OPTIONS = Object.entries(PAYMENT_OPTION_LABELS).map(
     ([value, label]) => ({ value, label })
 );
 
+export const INVOICE_STATUS_LABELS = {
+    DRAFT: 'Borrador',
+    PENDING: 'Pendiente',
+    PAID: 'Pagada',
+    CANCELLED: 'Anulada',
+};
+
+export const PAYMENT_TERM_LABELS = {
+    CASH: 'Al contado',
+    NET_15: '15 días',
+    NET_30: '30 días',
+    NET_60: '60 días',
+};
+
+export const IVA_TYPE_LABELS = {
+    EXEMPT: 'Exento (0%)',
+    REDUCED_10: 'Reducido (10%)',
+    GENERAL_21: 'General (21%)',
+};
+
 export const formatProvince = (code) => 
     code
         .split('_')

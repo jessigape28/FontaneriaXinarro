@@ -8,6 +8,7 @@ import com.fontaneriaxinarro.backend.model.enums.InvoiceStatus;
 public record SalesInvoiceSummaryDTO(
     Long id,
     String number,
+    LocalDate createdAt,
     LocalDate issueDate,
     BigDecimal total,
     InvoiceStatus status,
