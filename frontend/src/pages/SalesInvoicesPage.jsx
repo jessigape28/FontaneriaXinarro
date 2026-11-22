@@ -9,6 +9,15 @@ import { INVOICE_STATUS_LABELS } from "../constants/enums";
 // Regla propia del negocio: un borrador no debería pasar de 15 días sin emitirse.
 const DRAFT_MAX_DAYS = 15;
 
+// Valor especial del filtro: no es un estado de la factura, sino "pendiente con algún vencimiento pasado".
+const OVERDUE = 'OVERDUE';
+
+// Una factura al contado vence el mismo día que se emite: no tiene plazo, así que nunca se marca como vencida.
+const hasDueDate = (invoice) => invoice.nextDueDate != null && invoice.paymentTerm !== 'CASH';
+
+const isOverdue = (invoice) =>
+    invoice.status === 'PENDING' && hasDueDate(invoice) && daysSince(invoice.nextDueDate) > 0;
+
 export default function SalesInvoicesPage() {
 
     const salesInvoices = useSalesInvoiceStore((state) => state.salesInvoices);
@@ -28,7 +37,11 @@ export default function SalesInvoicesPage() {
     const searchWord = normalize(search.trim());
 
     const filtered = salesInvoices.filter((invoice) => {
-        if (statusFilter && invoice.status !== statusFilter) return false;
+        if (statusFilter === OVERDUE) {
+            if (!isOverdue(invoice)) return false;
+        } else if (statusFilter && invoice.status !== statusFilter) {
+            return false;
+        }
 
         const fields = [
             invoice.number,
@@ -84,6 +97,7 @@ export default function SalesInvoicesPage() {
                     {Object.entries(INVOICE_STATUS_LABELS).map(([value, label]) => (
                         <option key={value} value={value}>{label}</option>
                     ))}
+                    <option value={OVERDUE}>Vencidas (pendientes de cobro)</option>
                 </select>
             </div>
 
@@ -154,6 +168,22 @@ export default function SalesInvoicesPage() {
                                             >
                                                 {INVOICE_STATUS_LABELS[invoice.status]}
                                             </span>
+                                            {invoice.status === 'PENDING' && (
+                                                <div className="mt-1 text-xs text-slate-600">
+                                                    {invoice.pendingAmount < invoice.total && (
+                                                        <div>Pendiente: {formatCurrency(invoice.pendingAmount)}</div>
+                                                    )}
+                                                    {hasDueDate(invoice) && (
+                                                        isOverdue(invoice) ? (
+                                                            <div className="font-medium text-red-600">
+                                                                Vencida hace {daysSince(invoice.nextDueDate)} días
+                                                            </div>
+                                                        ) : (
+                                                            <div>Vence el {formatDate(invoice.nextDueDate)}</div>
+                                                        )
+                                                    )}
+                                                </div>
+                                            )}
                                             {draftDays > DRAFT_MAX_DAYS && (
                                                 <div className="mt-1 text-xs font-medium text-red-600">
                                                     {draftDays} días sin emitir

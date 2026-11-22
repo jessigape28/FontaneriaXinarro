@@ -15,6 +15,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.fontaneriaxinarro.backend.model.dto.CreateSalesInvoiceRequestDTO;
 import com.fontaneriaxinarro.backend.model.dto.RectifySalesInvoiceRequestDTO;
+import com.fontaneriaxinarro.backend.model.dto.RegisterPaymentRequestDTO;
+import com.fontaneriaxinarro.backend.model.dto.UndoPaymentRequestDTO;
 import com.fontaneriaxinarro.backend.model.dto.SalesInvoiceChangeDTO;
 import com.fontaneriaxinarro.backend.model.dto.SalesInvoiceDTO;
 import com.fontaneriaxinarro.backend.model.dto.SalesInvoiceSummaryDTO;
@@ -64,6 +66,18 @@ public class SalesInvoiceController {
         SalesInvoiceDTO rectification = salesInvoiceService.rectify(id, request.reason());
 
         return ResponseEntity.status(HttpStatus.CREATED).body(rectification);
+    }
+
+    @PostMapping("/{id}/payments/{paymentId}/collect")
+    public SalesInvoiceDTO registerPayment(@PathVariable Long id, @PathVariable Long paymentId,
+            @RequestBody RegisterPaymentRequestDTO request) {
+        return salesInvoiceService.registerPayment(id, paymentId, request);
+    }
+
+    @PostMapping("/{id}/payments/{paymentId}/undo")
+    public SalesInvoiceDTO undoPayment(@PathVariable Long id, @PathVariable Long paymentId,
+            @RequestBody UndoPaymentRequestDTO request) {
+        return salesInvoiceService.undoPayment(id, paymentId, request.reason());
     }
 
     @PostMapping("/{id}/issue")

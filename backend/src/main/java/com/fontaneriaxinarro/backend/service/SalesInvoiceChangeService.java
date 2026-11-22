@@ -16,6 +16,7 @@ import com.fontaneriaxinarro.backend.model.dto.SalesInvoiceChangeDTO;
 import com.fontaneriaxinarro.backend.model.dto.SalesInvoiceDTO;
 import com.fontaneriaxinarro.backend.model.entity.SalesInvoice;
 import com.fontaneriaxinarro.backend.model.entity.SalesInvoiceChange;
+import com.fontaneriaxinarro.backend.model.enums.InvoiceChangeKind;
 import com.fontaneriaxinarro.backend.model.enums.IvaType;
 import com.fontaneriaxinarro.backend.model.enums.PaymentTerm;
 import com.fontaneriaxinarro.backend.repository.ISalesInvoiceChangeRepository;
@@ -57,6 +58,7 @@ public class SalesInvoiceChangeService {
         change.setSalesInvoice(salesInvoice);
         change.setChangedAt(LocalDateTime.now());
         change.setChangedBy(currentUserProvider.getCurrentUser());
+        change.setKind(InvoiceChangeKind.CHANGE);
         change.setReason(reason);
         change.setSummary(String.join("\n", changes));
 
@@ -65,14 +67,15 @@ public class SalesInvoiceChangeService {
 
     /**
      * Deja constancia de un hecho que no es una edición de datos (por ejemplo, que la factura ha sido
-     * anulada por una rectificativa). Mismo registro y mismas garantías que record.
+     * anulada por una rectificativa, o un cobro). Mismo registro y mismas garantías que record.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void recordNote(SalesInvoice salesInvoice, String reason, String summary) {
+    public void recordNote(SalesInvoice salesInvoice, InvoiceChangeKind kind, String reason, String summary) {
         SalesInvoiceChange change = new SalesInvoiceChange();
         change.setSalesInvoice(salesInvoice);
         change.setChangedAt(LocalDateTime.now());
         change.setChangedBy(currentUserProvider.getCurrentUser());
+        change.setKind(kind);
         change.setReason(reason);
         change.setSummary(summary);
 
@@ -87,7 +90,8 @@ public class SalesInvoiceChangeService {
                         change.getChangedAt(),
                         change.getChangedBy().getUsername(),
                         change.getReason(),
-                        List.of(change.getSummary().split("\n"))))
+                        List.of(change.getSummary().split("\n")),
+                        change.getKind() != null ? change.getKind() : InvoiceChangeKind.CHANGE))
                 .toList();
     }
 

@@ -18,6 +18,8 @@ public interface ISalesInvoiceRepository extends JpaRepository<SalesInvoice, Lon
 
     List<SalesInvoice> findByStatus(InvoiceStatus status);
 
+    List<SalesInvoice> findByStatusNot(InvoiceStatus status);
+
     List<SalesInvoice> findByIssueDateBetween(LocalDate startDate, LocalDate endDate);
 
     boolean existsByCustomerId(Long customerId);

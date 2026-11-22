@@ -24,6 +24,15 @@ export const formatDateTime = (value) => {
     return `${formatDate(date)} ${time.slice(0, 5)}`.trim();
 };
 
+// Fecha de hoy como 'AAAA-MM-DD' en hora local (toISOString daría la de UTC, que puede ser otro día).
+export const todayISO = () => {
+    const today = new Date();
+    const month = String(today.getMonth() + 1).padStart(2, '0');
+    const day = String(today.getDate()).padStart(2, '0');
+
+    return `${today.getFullYear()}-${month}-${day}`;
+};
+
 // Días completos transcurridos desde una fecha 'AAAA-MM-DD' hasta hoy.
 export const daysSince = (value) => {
     if (!value) return 0;

@@ -18,6 +18,13 @@ export const updateSalesInvoice = (id, salesInvoice) =>
 export const rectifySalesInvoice = (id, reason) =>
     api.post(`/sales-invoices/${id}/rectify`, { reason }).then((response) => response.data);
 
+// payment: { amount, paymentDate (opcional, vacío = hoy), method }
+export const collectSalesInvoicePayment = (id, paymentId, payment) =>
+    api.post(`/sales-invoices/${id}/payments/${paymentId}/collect`, payment).then((response) => response.data);
+
+export const undoSalesInvoicePayment = (id, paymentId, reason) =>
+    api.post(`/sales-invoices/${id}/payments/${paymentId}/undo`, { reason }).then((response) => response.data);
+
 export const issueSalesInvoice = (id) =>
     api.post(`/sales-invoices/${id}/issue`).then((response) => response.data);
 

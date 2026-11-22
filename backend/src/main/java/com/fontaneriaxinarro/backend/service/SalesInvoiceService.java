@@ -3,7 +3,9 @@ package com.fontaneriaxinarro.backend.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -11,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.fontaneriaxinarro.backend.exception.ResourceNotFoundException;
 import com.fontaneriaxinarro.backend.model.dto.CreateInvoiceLineRequestDTO;
 import com.fontaneriaxinarro.backend.model.dto.CreateSalesInvoiceRequestDTO;
+import com.fontaneriaxinarro.backend.model.dto.RegisterPaymentRequestDTO;
 import com.fontaneriaxinarro.backend.model.dto.SalesInvoiceChangeDTO;
 import com.fontaneriaxinarro.backend.model.dto.SalesInvoiceDTO;
 import com.fontaneriaxinarro.backend.model.dto.SalesInvoiceSummaryDTO;
@@ -21,7 +24,9 @@ import com.fontaneriaxinarro.backend.model.entity.Item;
 import com.fontaneriaxinarro.backend.model.entity.SalesInvoice;
 import com.fontaneriaxinarro.backend.model.entity.SalesInvoiceLine;
 import com.fontaneriaxinarro.backend.model.entity.SalesInvoicePayment;
+import com.fontaneriaxinarro.backend.model.enums.InvoiceChangeKind;
 import com.fontaneriaxinarro.backend.model.enums.InvoiceStatus;
+import com.fontaneriaxinarro.backend.model.enums.PaymentOption;
 import com.fontaneriaxinarro.backend.repository.ICustomerRepository;
 import com.fontaneriaxinarro.backend.repository.IItemRepository;
 import com.fontaneriaxinarro.backend.repository.ISalesInvoiceRepository;
@@ -293,7 +298,8 @@ public class SalesInvoiceService {
         rectification.setNotes(original.getNotes());
         rectification.setCreatedAt(today);
         rectification.setIssueDate(today);
-        rectification.setStatus(InvoiceStatus.PENDING);
+        // No genera vencimientos: compensa a la original y no hay nada que cobrar, así que nace pagada.
+        rectification.setStatus(InvoiceStatus.PAID);
         rectification.setCreatedBy(currentUserProvider.getCurrentUser());
         rectification.setNumber(invoiceNumberService.nextRectificationNumber(today.getYear()));
 
@@ -318,10 +324,172 @@ public class SalesInvoiceService {
         SalesInvoice saved = salesInvoiceRepository.save(rectification);
         salesInvoiceRepository.save(original);
 
-        salesInvoiceChangeService.recordNote(original, reason,
+        salesInvoiceChangeService.recordNote(original, InvoiceChangeKind.CHANGE, reason,
                 "Factura anulada por la factura rectificativa " + saved.getNumber());
 
         return convertToDTO(saved);
+    }
+
+    /**
+     * Registra el cobro de un vencimiento. Si el importe cobrado es menor que el del vencimiento
+     * (entrega a cuenta), este se divide en dos: la parte cobrada y la parte que queda pendiente,
+     * con el mismo vencimiento. Cuando todo está cobrado, la factura pasa a PAGADA.
+     * Queda anotado en el historial de la factura.
+     */
+    @Transactional
+    public SalesInvoiceDTO registerPayment(Long invoiceId, Long paymentId, RegisterPaymentRequestDTO request) {
+        SalesInvoice salesInvoice = findCollectable(invoiceId, InvoiceStatus.PENDING,
+                "Solo se pueden registrar cobros en facturas pendientes de pago");
+        SalesInvoicePayment payment = findPayment(salesInvoice, paymentId);
+
+        if (payment.isPaid()) {
+            throw new IllegalArgumentException("Este vencimiento ya está cobrado");
+        }
+
+        if (request.amount() == null || request.amount().signum() <= 0) {
+            throw new IllegalArgumentException("El importe cobrado debe ser mayor que cero");
+        }
+
+        if (request.method() == null) {
+            throw new IllegalArgumentException("Indica la forma de pago");
+        }
+
+        BigDecimal amount = request.amount().setScale(2, RoundingMode.HALF_UP);
+
+        if (amount.compareTo(payment.getAmount()) > 0) {
+            throw new IllegalArgumentException("El importe cobrado no puede ser mayor que el del vencimiento ("
+                    + formatMoney(payment.getAmount()) + ")");
+        }
+
+        LocalDate today = LocalDate.now();
+        LocalDate paymentDate = request.paymentDate() != null ? request.paymentDate() : today;
+
+        if (paymentDate.isAfter(today)) {
+            throw new IllegalArgumentException("La fecha de cobro no puede ser futura");
+        }
+
+        BigDecimal remaining = payment.getAmount().subtract(amount);
+
+        if (remaining.signum() > 0) {
+            SalesInvoicePayment rest = new SalesInvoicePayment();
+            rest.setSalesInvoice(salesInvoice);
+            rest.setDueDate(payment.getDueDate());
+            rest.setAmount(remaining);
+            rest.setPaid(false);
+            salesInvoice.getPayments().add(rest);
+        }
+
+        payment.setAmount(amount);
+        payment.setPaid(true);
+        payment.setPaymentDate(paymentDate);
+        payment.setMethod(request.method());
+
+        refreshStatus(salesInvoice);
+
+        SalesInvoice saved = salesInvoiceRepository.save(salesInvoice);
+
+        String summary = "Cobrados " + formatMoney(amount) + " (" + methodLabel(request.method()) + ") el "
+                + paymentDate + (remaining.signum() > 0 ? ". Queda pendiente " + formatMoney(remaining) : "");
+        salesInvoiceChangeService.recordNote(saved, InvoiceChangeKind.PAYMENT, "Cobro registrado", summary);
+
+        return convertToDTO(saved);
+    }
+
+    /**
+     * Deshace un cobro registrado por error: el vencimiento vuelve a estar pendiente (se junta con otro
+     * pendiente del mismo día, si lo hay) y la factura, si estaba pagada, vuelve a pendiente.
+     * Exige un motivo y queda anotado en el historial.
+     */
+    @Transactional
+    public SalesInvoiceDTO undoPayment(Long invoiceId, Long paymentId, String reasonText) {
+        SalesInvoice salesInvoice = findCollectable(invoiceId, null,
+                "Solo se pueden deshacer cobros en facturas emitidas que no estén anuladas");
+        SalesInvoicePayment payment = findPayment(salesInvoice, paymentId);
+
+        String reason = reasonText == null ? "" : reasonText.trim();
+
+        if (reason.isEmpty()) {
+            throw new IllegalArgumentException("Indica el motivo para deshacer el cobro");
+        }
+
+        if (!payment.isPaid()) {
+            throw new IllegalArgumentException("Este vencimiento no está cobrado");
+        }
+
+        String summary = "Cobro deshecho: " + formatMoney(payment.getAmount()) + " ("
+                + methodLabel(payment.getMethod()) + ") del " + payment.getPaymentDate();
+
+        payment.setPaid(false);
+        payment.setPaymentDate(null);
+        payment.setMethod(null);
+
+        SalesInvoicePayment samePending = salesInvoice.getPayments().stream()
+                .filter(other -> other != payment && !other.isPaid()
+                        && other.getDueDate().equals(payment.getDueDate()))
+                .findFirst()
+                .orElse(null);
+
+        if (samePending != null) {
+            samePending.setAmount(samePending.getAmount().add(payment.getAmount()));
+            // orphanRemoval borra la fila al sacarla de la lista.
+            salesInvoice.getPayments().remove(payment);
+        }
+
+        refreshStatus(salesInvoice);
+
+        SalesInvoice saved = salesInvoiceRepository.save(salesInvoice);
+        salesInvoiceChangeService.recordNote(saved, InvoiceChangeKind.PAYMENT_UNDO, reason, summary);
+
+        return convertToDTO(saved);
+    }
+
+    // Carga la factura y comprueba que admite movimientos de cobro: emitida y no anulada.
+    // Si requiredStatus no es null, además debe estar exactamente en ese estado.
+    private SalesInvoice findCollectable(Long invoiceId, InvoiceStatus requiredStatus, String errorMessage) {
+        SalesInvoice salesInvoice = salesInvoiceRepository.findById(invoiceId)
+                .orElseThrow(() -> new ResourceNotFoundException("SalesInvoice not found: " + invoiceId));
+
+        InvoiceStatus status = salesInvoice.getStatus();
+        boolean valid = requiredStatus != null
+                ? status == requiredStatus
+                : status == InvoiceStatus.PENDING || status == InvoiceStatus.PAID;
+
+        if (!valid) {
+            throw new IllegalArgumentException(errorMessage);
+        }
+
+        return salesInvoice;
+    }
+
+    private SalesInvoicePayment findPayment(SalesInvoice salesInvoice, Long paymentId) {
+        return salesInvoice.getPayments().stream()
+                .filter(payment -> payment.getId().equals(paymentId))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found: " + paymentId));
+    }
+
+    // La factura está pagada si no queda ningún vencimiento pendiente.
+    private void refreshStatus(SalesInvoice salesInvoice) {
+        boolean allPaid = salesInvoice.getPayments().stream().allMatch(SalesInvoicePayment::isPaid);
+
+        salesInvoice.setStatus(allPaid ? InvoiceStatus.PAID : InvoiceStatus.PENDING);
+    }
+
+    private String formatMoney(BigDecimal value) {
+        return String.format(Locale.of("es", "ES"), "%.2f €", value);
+    }
+
+    private String methodLabel(PaymentOption method) {
+        if (method == null) {
+            return "forma de pago no indicada";
+        }
+
+        return switch (method) {
+            case TRANSFER -> "transferencia";
+            case BIZUM -> "Bizum";
+            case DIRECT_DEBIT -> "domiciliación";
+            case CASH -> "efectivo";
+        };
     }
 
     private SalesInvoiceDTO convertToDTO(SalesInvoice salesInvoice) {
@@ -330,6 +498,8 @@ public class SalesInvoiceService {
                 .toList();
 
         List<InvoicePaymentDTO> paymentDTOs = salesInvoice.getPayments().stream()
+                .sorted(Comparator.comparing(SalesInvoicePayment::getDueDate)
+                        .thenComparing(SalesInvoicePayment::getId, Comparator.nullsLast(Comparator.naturalOrder())))
                 .map(this::convertPaymentToDTO)
                 .toList();
 
@@ -367,6 +537,22 @@ public class SalesInvoiceService {
     }
 
     private SalesInvoiceSummaryDTO convertToSummaryDTO(SalesInvoice salesInvoice) {
+        // Lo pendiente de cobro solo tiene sentido en una factura emitida y no anulada.
+        boolean collectable = salesInvoice.getStatus() == InvoiceStatus.PENDING
+                || salesInvoice.getStatus() == InvoiceStatus.PAID;
+
+        List<SalesInvoicePayment> unpaid = salesInvoice.getPayments().stream()
+                .filter(payment -> !payment.isPaid())
+                .toList();
+
+        BigDecimal pendingAmount = collectable
+                ? unpaid.stream().map(SalesInvoicePayment::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add)
+                : null;
+        LocalDate nextDueDate = unpaid.stream()
+                .map(SalesInvoicePayment::getDueDate)
+                .min(Comparator.naturalOrder())
+                .orElse(null);
+
         return new SalesInvoiceSummaryDTO(
                 salesInvoice.getId(),
                 salesInvoice.getNumber(),
@@ -380,7 +566,10 @@ public class SalesInvoiceService {
                 salesInvoice.getCustomer().getSurname(),
                 salesInvoice.getCreatedBy().getId(),
                 salesInvoice.getCreatedBy().getUsername(),
-                salesInvoice.getRectifiedInvoice() != null ? salesInvoice.getRectifiedInvoice().getNumber() : null);
+                salesInvoice.getRectifiedInvoice() != null ? salesInvoice.getRectifiedInvoice().getNumber() : null,
+                pendingAmount,
+                nextDueDate,
+                salesInvoice.getPaymentTerm());
     }
 
     private InvoiceLineDTO convertLineToDTO(SalesInvoiceLine line) {
@@ -402,7 +591,8 @@ public class SalesInvoiceService {
                 payment.getAmount(),
                 payment.isPaid(),
                 payment.getPaymentDate(),
-                payment.getReceiptFilePath());
+                payment.getReceiptFilePath(),
+                payment.getMethod());
     }
 
 }

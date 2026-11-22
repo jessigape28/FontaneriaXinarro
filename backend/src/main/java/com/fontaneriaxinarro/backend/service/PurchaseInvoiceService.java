@@ -175,7 +175,8 @@ public class PurchaseInvoiceService {
             payment.getAmount(),
             payment.isPaid(),
             payment.getPaymentDate(),
-            payment.getReceiptFilePath()
+            payment.getReceiptFilePath(),
+            payment.getMethod()
         );
     }
 }

@@ -3,7 +3,11 @@ package com.fontaneriaxinarro.backend.model.entity;
 import java.time.LocalDateTime;
 
 import jakarta.persistence.Column;
+import com.fontaneriaxinarro.backend.model.enums.InvoiceChangeKind;
+
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -43,6 +47,11 @@ public class SalesInvoiceChange {
 
     @Column(nullable = false, length = 500)
     private String reason;
+
+    // Los apuntes anteriores a esta columna tienen null y se tratan como CHANGE.
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private InvoiceChangeKind kind;
 
     // Una línea de texto por cada diferencia, separadas por salto de línea.
     @Column(nullable = false, columnDefinition = "TEXT")
