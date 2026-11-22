@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.fontaneriaxinarro.backend.model.dto.CreateSalesInvoiceRequestDTO;
+import com.fontaneriaxinarro.backend.model.dto.RectifySalesInvoiceRequestDTO;
 import com.fontaneriaxinarro.backend.model.dto.SalesInvoiceChangeDTO;
 import com.fontaneriaxinarro.backend.model.dto.SalesInvoiceDTO;
 import com.fontaneriaxinarro.backend.model.dto.SalesInvoiceSummaryDTO;
@@ -55,6 +56,14 @@ public class SalesInvoiceController {
     @GetMapping("/{id}/changes")
     public List<SalesInvoiceChangeDTO> findChanges(@PathVariable Long id) {
         return salesInvoiceService.findChanges(id);
+    }
+
+    @PostMapping("/{id}/rectify")
+    public ResponseEntity<SalesInvoiceDTO> rectifySalesInvoice(@PathVariable Long id,
+            @RequestBody RectifySalesInvoiceRequestDTO request) {
+        SalesInvoiceDTO rectification = salesInvoiceService.rectify(id, request.reason());
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(rectification);
     }
 
     @PostMapping("/{id}/issue")

@@ -17,6 +17,8 @@ public record SalesInvoiceSummaryDTO(
     String customerName,
     String customerSurname,
     Long createdById,
-    String createdByUsername
+    String createdByUsername,
+    // Si es una rectificativa: el número de la factura que anula.
+    String rectifiedInvoiceNumber
 ) {}
 

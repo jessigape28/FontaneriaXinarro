@@ -15,6 +15,9 @@ export const createSalesInvoice = (salesInvoice) =>
 export const updateSalesInvoice = (id, salesInvoice) =>
     api.put(`/sales-invoices/${id}`, salesInvoice).then((response) => response.data);
 
+export const rectifySalesInvoice = (id, reason) =>
+    api.post(`/sales-invoices/${id}/rectify`, { reason }).then((response) => response.data);
+
 export const issueSalesInvoice = (id) =>
     api.post(`/sales-invoices/${id}/issue`).then((response) => response.data);
 

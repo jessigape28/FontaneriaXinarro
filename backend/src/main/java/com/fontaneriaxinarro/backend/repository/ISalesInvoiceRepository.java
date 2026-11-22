@@ -21,4 +21,7 @@ public interface ISalesInvoiceRepository extends JpaRepository<SalesInvoice, Lon
     List<SalesInvoice> findByIssueDateBetween(LocalDate startDate, LocalDate endDate);
 
     boolean existsByCustomerId(Long customerId);
+
+    // La factura rectificativa que anula a la indicada, si existe.
+    Optional<SalesInvoice> findByRectifiedInvoiceId(Long rectifiedInvoiceId);
 }

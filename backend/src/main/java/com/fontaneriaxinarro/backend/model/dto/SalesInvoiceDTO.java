@@ -26,5 +26,13 @@ public record SalesInvoiceDTO(
     List<InvoiceLineDTO> lines,
     List<InvoicePaymentDTO> payments,
     Long createdById,
-    String createdByUsername
+    String createdByUsername,
+    String workDescription,
+    // Si es una rectificativa: la factura que anula y el motivo.
+    Long rectifiedInvoiceId,
+    String rectifiedInvoiceNumber,
+    String rectificationReason,
+    // Si ha sido anulada por una rectificativa: cuál.
+    Long rectifiedByInvoiceId,
+    String rectifiedByInvoiceNumber
 ) {}

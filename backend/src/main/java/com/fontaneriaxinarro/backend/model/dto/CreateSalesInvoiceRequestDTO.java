@@ -9,6 +9,7 @@ public record CreateSalesInvoiceRequestDTO(
     PaymentTerm paymentTerm,
     String reference,
     String notes,
+    String workDescription,
     List<CreateInvoiceLineRequestDTO> invoiceLines,
     // Motivo del cambio: obligatorio al editar una factura ya emitida, se ignora en los borradores.
     String reason

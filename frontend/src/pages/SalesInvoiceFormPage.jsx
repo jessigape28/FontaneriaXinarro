@@ -41,6 +41,7 @@ const toForm = (invoice) => ({
     paymentTerm: invoice.paymentTerm ?? 'CASH',
     reference: invoice.reference ?? '',
     notes: invoice.notes ?? '',
+    workDescription: invoice.workDescription ?? '',
     lines: invoice.lines.map((line) => ({
         itemId: line.idItem != null ? String(line.idItem) : '',
         description: line.description ?? '',
@@ -70,6 +71,7 @@ export default function SalesInvoiceFormPage() {
     const [paymentTerm, setPaymentTerm] = useState('CASH');
     const [reference, setReference] = useState('');
     const [notes, setNotes] = useState('');
+    const [workDescription, setWorkDescription] = useState('');
     // Solo en modo edición de una factura ya emitida: su número y el motivo del cambio.
     const [isIssued, setIsIssued] = useState(false);
     const [invoiceNumber, setInvoiceNumber] = useState('');
@@ -104,6 +106,7 @@ export default function SalesInvoiceFormPage() {
                 setPaymentTerm(form.paymentTerm);
                 setReference(form.reference);
                 setNotes(form.notes);
+                setWorkDescription(form.workDescription);
                 setLines(form.lines);
             })
             .catch((err) => {
@@ -220,6 +223,7 @@ export default function SalesInvoiceFormPage() {
             paymentTerm,
             reference: toNull(reference),
             notes: toNull(notes),
+            workDescription: toNull(workDescription),
             reason: isIssued ? reason.trim() : null,
             invoiceLines: lines.map((line) => ({
                 itemId: Number(line.itemId),
@@ -344,6 +348,21 @@ export default function SalesInvoiceFormPage() {
                         />
                     </Field>
                 </div>
+            </section>
+
+            <section className={cardClass}>
+                <h3 className="mb-1 text-base font-semibold">Trabajo realizado</h3>
+                <p className="mb-3 text-sm text-slate-500">
+                    Descripción del trabajo hecho. Puede ser larga; se respetan los saltos de línea.
+                </p>
+                <textarea
+                    id="workDescription"
+                    value={workDescription}
+                    onChange={(e) => setWorkDescription(e.target.value)}
+                    rows={8}
+                    aria-label="Trabajo realizado"
+                    className={inputClass}
+                />
             </section>
 
             <section className={cardClass}>

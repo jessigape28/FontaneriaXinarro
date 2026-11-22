@@ -63,6 +63,22 @@ public class SalesInvoiceChangeService {
         changeRepository.save(change);
     }
 
+    /**
+     * Deja constancia de un hecho que no es una edición de datos (por ejemplo, que la factura ha sido
+     * anulada por una rectificativa). Mismo registro y mismas garantías que record.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordNote(SalesInvoice salesInvoice, String reason, String summary) {
+        SalesInvoiceChange change = new SalesInvoiceChange();
+        change.setSalesInvoice(salesInvoice);
+        change.setChangedAt(LocalDateTime.now());
+        change.setChangedBy(currentUserProvider.getCurrentUser());
+        change.setReason(reason);
+        change.setSummary(summary);
+
+        changeRepository.save(change);
+    }
+
     @Transactional(readOnly = true)
     public List<SalesInvoiceChangeDTO> findBySalesInvoice(Long salesInvoiceId) {
         return changeRepository.findBySalesInvoiceIdOrderByChangedAtDescIdDesc(salesInvoiceId).stream()
@@ -85,6 +101,7 @@ public class SalesInvoiceChangeService {
         addIfDifferent(changes, "Plazo de pago", termLabel(before.paymentTerm()), termLabel(after.paymentTerm()));
         addIfDifferent(changes, "Referencia", before.reference(), after.reference());
         addIfDifferent(changes, "Notas", before.notes(), after.notes());
+        addTextIfDifferent(changes, "Trabajo realizado", before.workDescription(), after.workDescription());
 
         describeLines(changes, before.lines(), after.lines());
 
@@ -133,6 +150,26 @@ public class SalesInvoiceChangeService {
             changes.add(label + ": " + (oldValue == null ? EMPTY : oldValue)
                     + " → " + (newValue == null ? EMPTY : newValue));
         }
+    }
+
+    // Para textos largos: muestra solo el principio de cada versión, en una línea.
+    private void addTextIfDifferent(List<String> changes, String label, String before, String after) {
+        String oldValue = isBlank(before) ? null : before.trim();
+        String newValue = isBlank(after) ? null : after.trim();
+
+        if (!Objects.equals(oldValue, newValue)) {
+            changes.add(label + ": «" + abbreviate(oldValue) + "» → «" + abbreviate(newValue) + "»");
+        }
+    }
+
+    private String abbreviate(String value) {
+        if (value == null) {
+            return EMPTY;
+        }
+
+        String oneLine = value.replaceAll("\\s+", " ");
+
+        return oneLine.length() > 120 ? oneLine.substring(0, 120) + "…" : oneLine;
     }
 
     private void addMoneyIfDifferent(List<String> changes, String label, BigDecimal before, BigDecimal after) {

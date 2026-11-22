@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { getSalesInvoice, getSalesInvoiceChanges, issueSalesInvoice } from "../api/salesInvoices";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+    getSalesInvoice,
+    getSalesInvoiceChanges,
+    issueSalesInvoice,
+    rectifySalesInvoice,
+} from "../api/salesInvoices";
 import { formatCurrency, formatDate, formatDateTime } from "../utils/format";
 import { alertClass, buttonPrimary, buttonSecondary, cardClass, INVOICE_STATUS_STYLES } from "../components/uiClasses";
 import { INVOICE_STATUS_LABELS, IVA_TYPE_LABELS, PAYMENT_TERM_LABELS } from "../constants/enums";
@@ -16,8 +21,8 @@ function Info({ label, children }) {
     );
 }
 
-export default function SalesInvoiceDetailPage() {
-    const { id } = useParams();
+function SalesInvoiceDetail({ id }) {
+    const navigate = useNavigate();
 
     const [invoice, setInvoice] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -25,6 +30,10 @@ export default function SalesInvoiceDetailPage() {
     const [issuing, setIssuing] = useState(false);
     const [issueError, setIssueError] = useState(null);
     const [changes, setChanges] = useState([]);
+    const [rectifyOpen, setRectifyOpen] = useState(false);
+    const [rectifyReason, setRectifyReason] = useState('');
+    const [rectifyError, setRectifyError] = useState(null);
+    const [rectifying, setRectifying] = useState(false);
 
     useEffect(() => {
         // El historial es un extra: si falla, la factura se sigue viendo igual.
@@ -80,7 +89,36 @@ export default function SalesInvoiceDetailPage() {
         }
     };
 
+    const handleRectify = async (event) => {
+        event.preventDefault();
+        setRectifyError(null);
+
+        if (!rectifyReason.trim()) {
+            setRectifyError('Indica el motivo de la rectificación');
+            return;
+        }
+
+        const confirmed = window.confirm(
+            'Se emitirá una factura rectificativa que anula esta factura por completo, con su propio ' +
+            'número. Esta acción no se puede deshacer. ¿Continuar?'
+        );
+        if (!confirmed) return;
+
+        setRectifying(true);
+
+        try {
+            const rectification = await rectifySalesInvoice(id, rectifyReason.trim());
+            navigate(`/sales-invoices/${rectification.id}`);
+        } catch (err) {
+            setRectifyError(err.response?.data?.message ?? 'No se ha podido crear la factura rectificativa');
+            setRectifying(false);
+        }
+    };
+
     const customerName = [invoice.customerName, invoice.customerSurname].filter(Boolean).join(' ');
+    const isRectification = invoice.rectifiedInvoiceId != null;
+    const canEdit = !isRectification && (invoice.status === 'DRAFT' || invoice.status === 'PENDING');
+    const canRectify = !isRectification && (invoice.status === 'PENDING' || invoice.status === 'PAID');
 
     return (
         <div className="mx-auto max-w-4xl space-y-6">
@@ -90,7 +128,9 @@ export default function SalesInvoiceDetailPage() {
 
             <div className="flex flex-wrap items-center gap-3">
                 <h2 className="text-2xl font-semibold">
-                    {invoice.number ? `Factura ${invoice.number}` : 'Borrador de factura'}
+                    {isRectification
+                        ? `Factura rectificativa ${invoice.number}`
+                        : invoice.number ? `Factura ${invoice.number}` : 'Borrador de factura'}
                 </h2>
                 <span
                     className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${INVOICE_STATUS_STYLES[invoice.status]}`}
@@ -98,11 +138,22 @@ export default function SalesInvoiceDetailPage() {
                     {INVOICE_STATUS_LABELS[invoice.status]}
                 </span>
 
-                {(invoice.status === 'DRAFT' || invoice.status === 'PENDING') && (
+                {(canEdit || canRectify) && (
                     <div className="ml-auto flex gap-3">
-                        <Link to={`/sales-invoices/${invoice.id}/edit`} className={buttonSecondary}>
-                            Editar
-                        </Link>
+                        {canEdit && (
+                            <Link to={`/sales-invoices/${invoice.id}/edit`} className={buttonSecondary}>
+                                Editar
+                            </Link>
+                        )}
+                        {canRectify && (
+                            <button
+                                type="button"
+                                onClick={() => setRectifyOpen((open) => !open)}
+                                className={buttonSecondary}
+                            >
+                                Crear rectificativa
+                            </button>
+                        )}
                         {invoice.status === 'DRAFT' && (
                             <button
                                 type="button"
@@ -119,6 +170,68 @@ export default function SalesInvoiceDetailPage() {
 
             {issueError && <p role="alert" className={alertClass}>{issueError}</p>}
 
+            {isRectification && (
+                <section className="rounded-lg border border-slate-300 bg-slate-100 p-4 text-sm text-slate-800">
+                    <p>
+                        Esta factura rectifica y anula por completo la factura{' '}
+                        <Link
+                            to={`/sales-invoices/${invoice.rectifiedInvoiceId}`}
+                            className="font-medium text-blue-600 hover:underline"
+                        >
+                            {invoice.rectifiedInvoiceNumber}
+                        </Link>
+                        . Sus cantidades e importes van en negativo para compensarla.
+                    </p>
+                    <p className="mt-1">
+                        <span className="font-medium">Motivo:</span> {invoice.rectificationReason}
+                    </p>
+                </section>
+            )}
+
+            {invoice.rectifiedByInvoiceId != null && (
+                <section className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+                    Esta factura ha sido anulada por la factura rectificativa{' '}
+                    <Link
+                        to={`/sales-invoices/${invoice.rectifiedByInvoiceId}`}
+                        className="font-medium text-blue-700 hover:underline"
+                    >
+                        {invoice.rectifiedByInvoiceNumber}
+                    </Link>
+                    .
+                </section>
+            )}
+
+            {rectifyOpen && canRectify && (
+                <form onSubmit={handleRectify} className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                    <p className="font-medium">Crear factura rectificativa</p>
+                    <p className="mt-1">
+                        Se emitirá una nueva factura, de la serie R-, que anula esta por completo (mismos datos,
+                        cantidades e importes en negativo). Esta factura pasará a estar anulada. Si hay que volver
+                        a facturar, después creas una factura nueva con los datos correctos.
+                    </p>
+                    <label htmlFor="rectifyReason" className="mt-3 block text-sm font-medium">
+                        Motivo de la rectificación (obligatorio)
+                    </label>
+                    <input
+                        id="rectifyReason"
+                        value={rectifyReason}
+                        onChange={(e) => setRectifyReason(e.target.value)}
+                        maxLength={500}
+                        placeholder="Ej.: error en el cliente facturado"
+                        className="mt-1 w-full rounded-md border border-amber-300 bg-white px-3 py-2 text-sm"
+                    />
+                    {rectifyError && <p role="alert" className="mt-2 font-medium text-red-700">{rectifyError}</p>}
+                    <div className="mt-3 flex gap-3">
+                        <button type="submit" disabled={rectifying} className={buttonPrimary}>
+                            {rectifying ? 'Creando...' : 'Emitir rectificativa'}
+                        </button>
+                        <button type="button" onClick={() => setRectifyOpen(false)} className={buttonSecondary}>
+                            Cancelar
+                        </button>
+                    </div>
+                </form>
+            )}
+
             <section className={cardClass}>
                 <dl className="grid gap-4 sm:grid-cols-3">
                     <Info label="Cliente">{customerName}</Info>
@@ -129,6 +242,15 @@ export default function SalesInvoiceDetailPage() {
                     <Info label="Fecha de emisión">{formatDate(invoice.issueDate)}</Info>
                     <Info label="Notas">{invoice.notes}</Info>
                 </dl>
+            </section>
+
+            <section className={cardClass}>
+                <h3 className="mb-3 text-base font-semibold">Trabajo realizado</h3>
+                {invoice.workDescription ? (
+                    <p className="whitespace-pre-line text-sm text-slate-800">{invoice.workDescription}</p>
+                ) : (
+                    <p className="text-sm text-slate-400">No se ha descrito el trabajo realizado.</p>
+                )}
             </section>
 
             <section className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
@@ -243,4 +365,12 @@ export default function SalesInvoiceDetailPage() {
             )}
         </div>
     );
+}
+
+export default function SalesInvoiceDetailPage() {
+    const { id } = useParams();
+
+    // key={id}: al pasar de una factura a su rectificativa (misma ruta, otro id)
+    // se vuelve a montar el componente y empieza con el estado limpio.
+    return <SalesInvoiceDetail key={id} id={id} />;
 }

@@ -62,4 +62,8 @@ public abstract class Invoice {
     @Column(columnDefinition = "TEXT")
     private String notes;
 
+    // Descripción, a menudo larga, del trabajo realizado. Sale impresa en la factura.
+    @Column(name = "work_description", columnDefinition = "TEXT")
+    private String workDescription;
+
 }

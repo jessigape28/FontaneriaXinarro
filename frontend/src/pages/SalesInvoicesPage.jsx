@@ -30,7 +30,13 @@ export default function SalesInvoicesPage() {
     const filtered = salesInvoices.filter((invoice) => {
         if (statusFilter && invoice.status !== statusFilter) return false;
 
-        const fields = [invoice.number, invoice.reference, invoice.customerName, invoice.customerSurname];
+        const fields = [
+            invoice.number,
+            invoice.rectifiedInvoiceNumber,
+            invoice.reference,
+            invoice.customerName,
+            invoice.customerSurname,
+        ];
 
         return fields.some((value) => normalize(value).includes(searchWord));
     });
@@ -117,6 +123,11 @@ export default function SalesInvoicesPage() {
                                             <div className="font-medium text-slate-900">
                                                 {invoice.number ?? <span className="text-slate-400">Sin número</span>}
                                             </div>
+                                            {invoice.rectifiedInvoiceNumber && (
+                                                <div className="text-xs font-medium text-slate-600">
+                                                    Rectifica a {invoice.rectifiedInvoiceNumber}
+                                                </div>
+                                            )}
                                             {invoice.reference && (
                                                 <div className="text-xs font-medium text-slate-600">
                                                     Ref. {invoice.reference}

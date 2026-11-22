@@ -88,6 +88,12 @@ public class SalesInvoiceService {
         SalesInvoice salesInvoice = salesInvoiceRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("SalesInvoice not found: " + id));
 
+        // Una rectificativa se genera a partir de la original y no se toca: si hay un error, se rectifica
+        // la original de nuevo con otra factura, no se edita esta.
+        if (salesInvoice.getRectifiedInvoice() != null) {
+            throw new IllegalArgumentException("Una factura rectificativa no se puede editar");
+        }
+
         return switch (salesInvoice.getStatus()) {
             case DRAFT -> updateDraft(salesInvoice, request);
             case PENDING -> updateIssued(salesInvoice, request);
@@ -168,6 +174,9 @@ public class SalesInvoiceService {
         salesInvoice.setReference(reference == null || reference.isEmpty() ? null : reference);
         salesInvoice.setNotes(request.notes());
 
+        String workDescription = request.workDescription() == null ? null : request.workDescription().strip();
+        salesInvoice.setWorkDescription(workDescription == null || workDescription.isEmpty() ? null : workDescription);
+
         BigDecimal subtotal = BigDecimal.ZERO;
         BigDecimal ivaAmount = BigDecimal.ZERO;
 
@@ -245,6 +254,76 @@ public class SalesInvoiceService {
         return convertToDTO(salesInvoiceRepository.save(salesInvoice));
     }
 
+    /**
+     * Rectifica una factura por completo: emite una factura rectificativa con los mismos datos y las
+     * cantidades e importes en negativo (así sus totales compensan exactamente a la original), y marca la
+     * original como anulada. Si hay que volver a facturar, se crea después una factura nueva y correcta.
+     *
+     * Todo ocurre en una sola transacción: la rectificativa, su número de la serie R-, la anulación de la
+     * original y la nota en su historial se confirman juntos o no se confirma nada.
+     */
+    @Transactional
+    public SalesInvoiceDTO rectify(Long id, String reasonText) {
+        SalesInvoice original = salesInvoiceRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("SalesInvoice not found: " + id));
+
+        String reason = reasonText == null ? "" : reasonText.trim();
+
+        if (reason.isEmpty()) {
+            throw new IllegalArgumentException("Indica el motivo de la rectificación");
+        }
+
+        if (original.getRectifiedInvoice() != null) {
+            throw new IllegalArgumentException("Una factura rectificativa no se puede rectificar");
+        }
+
+        if (original.getStatus() != InvoiceStatus.PENDING && original.getStatus() != InvoiceStatus.PAID) {
+            throw new IllegalArgumentException("Solo se pueden rectificar facturas emitidas que no estén anuladas");
+        }
+
+        LocalDate today = LocalDate.now();
+
+        SalesInvoice rectification = new SalesInvoice();
+        rectification.setRectifiedInvoice(original);
+        rectification.setRectificationReason(reason);
+        rectification.setCustomer(original.getCustomer());
+        rectification.setPaymentTerm(original.getPaymentTerm());
+        rectification.setReference(original.getReference());
+        rectification.setWorkDescription(original.getWorkDescription());
+        rectification.setNotes(original.getNotes());
+        rectification.setCreatedAt(today);
+        rectification.setIssueDate(today);
+        rectification.setStatus(InvoiceStatus.PENDING);
+        rectification.setCreatedBy(currentUserProvider.getCurrentUser());
+        rectification.setNumber(invoiceNumberService.nextRectificationNumber(today.getYear()));
+
+        for (SalesInvoiceLine originalLine : original.getLines()) {
+            SalesInvoiceLine line = new SalesInvoiceLine();
+            line.setSalesInvoice(rectification);
+            line.setItem(originalLine.getItem());
+            line.setDescription(originalLine.getDescription());
+            line.setQuantity(-originalLine.getQuantity());
+            line.setUnitPrice(originalLine.getUnitPrice());
+            line.setIvaType(originalLine.getIvaType());
+            line.setSubtotal(originalLine.getSubtotal().negate());
+            rectification.getLines().add(line);
+        }
+
+        rectification.setSubtotal(original.getSubtotal().negate());
+        rectification.setIvaAmount(original.getIvaAmount().negate());
+        rectification.setTotal(original.getTotal().negate());
+
+        original.setStatus(InvoiceStatus.CANCELLED);
+
+        SalesInvoice saved = salesInvoiceRepository.save(rectification);
+        salesInvoiceRepository.save(original);
+
+        salesInvoiceChangeService.recordNote(original, reason,
+                "Factura anulada por la factura rectificativa " + saved.getNumber());
+
+        return convertToDTO(saved);
+    }
+
     private SalesInvoiceDTO convertToDTO(SalesInvoice salesInvoice) {
         List<InvoiceLineDTO> lineDTOs = salesInvoice.getLines().stream()
                 .map(this::convertLineToDTO)
@@ -253,6 +332,11 @@ public class SalesInvoiceService {
         List<InvoicePaymentDTO> paymentDTOs = salesInvoice.getPayments().stream()
                 .map(this::convertPaymentToDTO)
                 .toList();
+
+        SalesInvoice rectified = salesInvoice.getRectifiedInvoice();
+        SalesInvoice rectifiedBy = salesInvoice.getId() == null
+                ? null
+                : salesInvoiceRepository.findByRectifiedInvoiceId(salesInvoice.getId()).orElse(null);
 
         return new SalesInvoiceDTO(
                 salesInvoice.getId(),
@@ -273,7 +357,13 @@ public class SalesInvoiceService {
                 lineDTOs,
                 paymentDTOs,
                 salesInvoice.getCreatedBy().getId(),
-                salesInvoice.getCreatedBy().getUsername());
+                salesInvoice.getCreatedBy().getUsername(),
+                salesInvoice.getWorkDescription(),
+                rectified != null ? rectified.getId() : null,
+                rectified != null ? rectified.getNumber() : null,
+                salesInvoice.getRectificationReason(),
+                rectifiedBy != null ? rectifiedBy.getId() : null,
+                rectifiedBy != null ? rectifiedBy.getNumber() : null);
     }
 
     private SalesInvoiceSummaryDTO convertToSummaryDTO(SalesInvoice salesInvoice) {
@@ -289,7 +379,8 @@ public class SalesInvoiceService {
                 salesInvoice.getCustomer().getName(),
                 salesInvoice.getCustomer().getSurname(),
                 salesInvoice.getCreatedBy().getId(),
-                salesInvoice.getCreatedBy().getUsername());
+                salesInvoice.getCreatedBy().getUsername(),
+                salesInvoice.getRectifiedInvoice() != null ? salesInvoice.getRectifiedInvoice().getNumber() : null);
     }
 
     private InvoiceLineDTO convertLineToDTO(SalesInvoiceLine line) {

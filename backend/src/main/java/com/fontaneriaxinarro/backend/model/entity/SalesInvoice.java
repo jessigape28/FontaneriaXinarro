@@ -26,6 +26,14 @@ public class SalesInvoice extends Invoice{
     @Column(length = 60)
     private String reference;
 
+    // Solo en las facturas rectificativas: la factura original que anulan y el motivo.
+    @ManyToOne
+    @JoinColumn(name = "rectified_invoice_id")
+    private SalesInvoice rectifiedInvoice;
+
+    @Column(name = "rectification_reason", length = 500)
+    private String rectificationReason;
+
     @ManyToOne
     @JoinColumn(name = "customer_id", nullable = false)
     private Customer customer;

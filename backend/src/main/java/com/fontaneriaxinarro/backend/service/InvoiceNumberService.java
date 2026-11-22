@@ -5,17 +5,44 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.fontaneriaxinarro.backend.model.entity.InvoiceSequence;
+import com.fontaneriaxinarro.backend.model.entity.RectificationSequence;
 import com.fontaneriaxinarro.backend.repository.IInvoiceSequenceRepository;
+import com.fontaneriaxinarro.backend.repository.IRectificationSequenceRepository;
 
 @Service
 public class InvoiceNumberService {
 
     private static final String NUMBER_FORMAT = "F-%d-%04d";
 
-    private final IInvoiceSequenceRepository invoiceSequenceRepository;
+    private static final String RECTIFICATION_FORMAT = "R-%d-%04d";
 
-    public InvoiceNumberService(IInvoiceSequenceRepository invoiceSequenceRepository) {
+    private final IInvoiceSequenceRepository invoiceSequenceRepository;
+    private final IRectificationSequenceRepository rectificationSequenceRepository;
+
+    public InvoiceNumberService(IInvoiceSequenceRepository invoiceSequenceRepository,
+            IRectificationSequenceRepository rectificationSequenceRepository) {
         this.invoiceSequenceRepository = invoiceSequenceRepository;
+        this.rectificationSequenceRepository = rectificationSequenceRepository;
+    }
+
+    /**
+     * Siguiente número de la serie de facturas rectificativas del año, con formato R-2026-0001.
+     * Las mismas garantías que nextNumber: dentro de la transacción de quien la emite y sin huecos.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public String nextRectificationNumber(int year) {
+        RectificationSequence sequence = rectificationSequenceRepository.findByYearForUpdate(year)
+                .orElseGet(() -> {
+                    RectificationSequence newSequence = new RectificationSequence();
+                    newSequence.setYear(year);
+                    newSequence.setLastNumber(0);
+                    return newSequence;
+                });
+
+        sequence.setLastNumber(sequence.getLastNumber() + 1);
+        rectificationSequenceRepository.save(sequence);
+
+        return String.format(RECTIFICATION_FORMAT, year, sequence.getLastNumber());
     }
 
     /**
