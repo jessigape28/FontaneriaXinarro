@@ -1,5 +1,10 @@
 import { create } from 'zustand';
-import { createSalesInvoice, deleteSalesInvoice, getSalesInvoices } from '../api/salesInvoices';
+import {
+    createSalesInvoice,
+    deleteSalesInvoice,
+    getSalesInvoices,
+    updateSalesInvoice,
+} from '../api/salesInvoices';
 
 export const useSalesInvoiceStore = create((set) => ({
     salesInvoices: [],
@@ -22,6 +27,12 @@ export const useSalesInvoiceStore = create((set) => ({
         const created = await createSalesInvoice(salesInvoice);
 
         return created;
+    },
+
+    editSalesInvoice: async (id, salesInvoice) => {
+        const updated = await updateSalesInvoice(id, salesInvoice);
+
+        return updated;
     },
 
     removeSalesInvoice: async (id) => {

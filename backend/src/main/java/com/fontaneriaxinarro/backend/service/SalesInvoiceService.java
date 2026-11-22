@@ -6,10 +6,12 @@ import java.time.LocalDate;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.fontaneriaxinarro.backend.exception.ResourceNotFoundException;
 import com.fontaneriaxinarro.backend.model.dto.CreateInvoiceLineRequestDTO;
 import com.fontaneriaxinarro.backend.model.dto.CreateSalesInvoiceRequestDTO;
+import com.fontaneriaxinarro.backend.model.dto.SalesInvoiceChangeDTO;
 import com.fontaneriaxinarro.backend.model.dto.SalesInvoiceDTO;
 import com.fontaneriaxinarro.backend.model.dto.SalesInvoiceSummaryDTO;
 import com.fontaneriaxinarro.backend.model.dto.InvoiceLineDTO;
@@ -32,16 +34,22 @@ public class SalesInvoiceService {
     private final ICustomerRepository customerRepository;
     private final IItemRepository itemRepository;
     private final CurrentUserProvider currentUserProvider;
+    private final InvoiceNumberService invoiceNumberService;
+    private final SalesInvoiceChangeService salesInvoiceChangeService;
 
     public SalesInvoiceService(ISalesInvoiceRepository salesInvoiceRepository,
             ICustomerRepository customerRepository,
             IItemRepository itemRepository,
-            CurrentUserProvider currentUserProvider) {
+            CurrentUserProvider currentUserProvider,
+            InvoiceNumberService invoiceNumberService,
+            SalesInvoiceChangeService salesInvoiceChangeService) {
 
         this.salesInvoiceRepository = salesInvoiceRepository;
         this.customerRepository = customerRepository;
         this.itemRepository = itemRepository;
         this.currentUserProvider = currentUserProvider;
+        this.invoiceNumberService = invoiceNumberService;
+        this.salesInvoiceChangeService = salesInvoiceChangeService;
     }
 
     public List<SalesInvoiceSummaryDTO> findAll() {
@@ -58,16 +66,107 @@ public class SalesInvoiceService {
     }
 
     public SalesInvoiceDTO createDraft(CreateSalesInvoiceRequestDTO request) {
+        SalesInvoice salesInvoice = new SalesInvoice();
+        salesInvoice.setStatus(InvoiceStatus.DRAFT);
+        salesInvoice.setCreatedAt(LocalDate.now());
+        salesInvoice.setCreatedBy(currentUserProvider.getCurrentUser());
 
+        applyRequest(salesInvoice, request);
+
+        return convertToDTO(salesInvoiceRepository.save(salesInvoice));
+    }
+
+    /**
+     * Sustituye el contenido de una factura (cliente, plazo, referencia, notas y todas las líneas)
+     * por el de la petición. Conserva su id, su número, su fecha y quién la creó.
+     * - Un borrador se edita libremente.
+     * - Una factura emitida y pendiente de pago también, pero exige un motivo y deja registro del cambio.
+     * - Una pagada o anulada no se puede editar.
+     */
+    @Transactional
+    public SalesInvoiceDTO update(Long id, CreateSalesInvoiceRequestDTO request) {
+        SalesInvoice salesInvoice = salesInvoiceRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("SalesInvoice not found: " + id));
+
+        return switch (salesInvoice.getStatus()) {
+            case DRAFT -> updateDraft(salesInvoice, request);
+            case PENDING -> updateIssued(salesInvoice, request);
+            default -> throw new IllegalArgumentException("No se puede editar una factura pagada o anulada");
+        };
+    }
+
+    public List<SalesInvoiceChangeDTO> findChanges(Long id) {
+        if (!salesInvoiceRepository.existsById(id)) {
+            throw new ResourceNotFoundException("SalesInvoice not found: " + id);
+        }
+
+        return salesInvoiceChangeService.findBySalesInvoice(id);
+    }
+
+    private SalesInvoiceDTO updateDraft(SalesInvoice salesInvoice, CreateSalesInvoiceRequestDTO request) {
+        // orphanRemoval borra de la base de datos las líneas antiguas al vaciar la lista.
+        salesInvoice.getLines().clear();
+
+        applyRequest(salesInvoice, request);
+
+        return convertToDTO(salesInvoiceRepository.save(salesInvoice));
+    }
+
+    private SalesInvoiceDTO updateIssued(SalesInvoice salesInvoice, CreateSalesInvoiceRequestDTO request) {
+        String reason = request.reason() == null ? "" : request.reason().trim();
+
+        if (reason.isEmpty()) {
+            throw new IllegalArgumentException("Indica el motivo del cambio");
+        }
+
+        // Si ya se ha cobrado algo, cambiar los importes dejaría los pagos sin cuadrar: ahí corresponde
+        // una factura rectificativa.
+        if (salesInvoice.getPayments().stream().anyMatch(SalesInvoicePayment::isPaid)) {
+            throw new IllegalArgumentException(
+                    "No se puede editar una factura con pagos registrados. Crea una factura rectificativa");
+        }
+
+        SalesInvoiceDTO before = convertToDTO(salesInvoice);
+
+        salesInvoice.getLines().clear();
+        applyRequest(salesInvoice, request);
+
+        // El único vencimiento se recalcula con el nuevo total y el nuevo plazo de pago.
+        salesInvoice.getPayments().clear();
+        salesInvoice.getPayments().add(buildPayment(salesInvoice, salesInvoice.getIssueDate()));
+
+        SalesInvoice saved = salesInvoiceRepository.save(salesInvoice);
+        SalesInvoiceDTO after = convertToDTO(saved);
+
+        salesInvoiceChangeService.record(saved, before, after, reason);
+
+        return after;
+    }
+
+    // Crea el vencimiento de una factura: el total completo, a la fecha de emisión más los días del plazo.
+    private SalesInvoicePayment buildPayment(SalesInvoice salesInvoice, LocalDate issueDate) {
+        int termDays = salesInvoice.getPaymentTerm() != null ? salesInvoice.getPaymentTerm().getDays() : 0;
+
+        SalesInvoicePayment payment = new SalesInvoicePayment();
+        payment.setSalesInvoice(salesInvoice);
+        payment.setDueDate(issueDate.plusDays(termDays));
+        payment.setAmount(salesInvoice.getTotal());
+        payment.setPaid(false);
+
+        return payment;
+    }
+
+    // Rellena los datos de la factura y sus líneas, y calcula los importes siempre en el servidor.
+    private void applyRequest(SalesInvoice salesInvoice, CreateSalesInvoiceRequestDTO request) {
         Customer customer = customerRepository.findById(request.customerId())
                 .orElseThrow(() -> new ResourceNotFoundException("Customer not found: " + request.customerId()));
 
-        SalesInvoice salesInvoice = new SalesInvoice();
+        String reference = request.reference() == null ? null : request.reference().trim();
+
         salesInvoice.setCustomer(customer);
         salesInvoice.setPaymentTerm(request.paymentTerm());
+        salesInvoice.setReference(reference == null || reference.isEmpty() ? null : reference);
         salesInvoice.setNotes(request.notes());
-        salesInvoice.setStatus(InvoiceStatus.DRAFT);
-        salesInvoice.setCreatedAt(LocalDate.now());
 
         BigDecimal subtotal = BigDecimal.ZERO;
         BigDecimal ivaAmount = BigDecimal.ZERO;
@@ -104,12 +203,6 @@ public class SalesInvoiceService {
         salesInvoice.setSubtotal(subtotal);
         salesInvoice.setIvaAmount(ivaAmount);
         salesInvoice.setTotal(subtotal.add(ivaAmount));
-
-        salesInvoice.setCreatedBy(currentUserProvider.getCurrentUser());
-
-        SalesInvoice savedInvoice = salesInvoiceRepository.save(salesInvoice);
-
-        return convertToDTO(savedInvoice);
     }
 
     public void deleteSalesInvoice(Long id) {
@@ -117,10 +210,39 @@ public class SalesInvoiceService {
                 .orElseThrow(() -> new ResourceNotFoundException("SalesInvoice not found: " + id));
 
         if (salesInvoice.getStatus() != InvoiceStatus.DRAFT) {
-            throw new IllegalArgumentException("Only invoices in DRAFT status can be deleted");
+            throw new IllegalArgumentException("Solo se pueden borrar facturas en borrador");
         }
 
         salesInvoiceRepository.deleteById(id);
+    }
+
+    /**
+     * Emite una factura en borrador: le asigna el siguiente número correlativo, fija la fecha de
+     * emisión en hoy, la pasa a PENDING y crea su primer vencimiento según el plazo de pago.
+     * Todo ocurre en una sola transacción: o se hace entero o no se hace nada (y no se pierde número).
+     */
+    @Transactional
+    public SalesInvoiceDTO issue(Long id) {
+        SalesInvoice salesInvoice = salesInvoiceRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("SalesInvoice not found: " + id));
+
+        if (salesInvoice.getStatus() != InvoiceStatus.DRAFT) {
+            throw new IllegalArgumentException("Solo se pueden emitir facturas en borrador");
+        }
+
+        if (salesInvoice.getLines().isEmpty()) {
+            throw new IllegalArgumentException("No se puede emitir una factura sin líneas");
+        }
+
+        LocalDate today = LocalDate.now();
+
+        salesInvoice.setNumber(invoiceNumberService.nextNumber(today.getYear()));
+        salesInvoice.setIssueDate(today);
+        salesInvoice.setStatus(InvoiceStatus.PENDING);
+
+        salesInvoice.getPayments().add(buildPayment(salesInvoice, today));
+
+        return convertToDTO(salesInvoiceRepository.save(salesInvoice));
     }
 
     private SalesInvoiceDTO convertToDTO(SalesInvoice salesInvoice) {
@@ -135,6 +257,7 @@ public class SalesInvoiceService {
         return new SalesInvoiceDTO(
                 salesInvoice.getId(),
                 salesInvoice.getNumber(),
+                salesInvoice.getReference(),
                 salesInvoice.getCreatedAt(),
                 salesInvoice.getIssueDate(),
                 salesInvoice.getInvoiceFilePath(),
@@ -157,6 +280,7 @@ public class SalesInvoiceService {
         return new SalesInvoiceSummaryDTO(
                 salesInvoice.getId(),
                 salesInvoice.getNumber(),
+                salesInvoice.getReference(),
                 salesInvoice.getCreatedAt(),
                 salesInvoice.getIssueDate(),
                 salesInvoice.getTotal(),

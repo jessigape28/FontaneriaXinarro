@@ -30,7 +30,7 @@ export default function SalesInvoicesPage() {
     const filtered = salesInvoices.filter((invoice) => {
         if (statusFilter && invoice.status !== statusFilter) return false;
 
-        const fields = [invoice.number, invoice.customerName, invoice.customerSurname];
+        const fields = [invoice.number, invoice.reference, invoice.customerName, invoice.customerSurname];
 
         return fields.some((value) => normalize(value).includes(searchWord));
     });
@@ -117,6 +117,11 @@ export default function SalesInvoicesPage() {
                                             <div className="font-medium text-slate-900">
                                                 {invoice.number ?? <span className="text-slate-400">Sin número</span>}
                                             </div>
+                                            {invoice.reference && (
+                                                <div className="text-xs font-medium text-slate-600">
+                                                    Ref. {invoice.reference}
+                                                </div>
+                                            )}
                                             <div className="text-xs text-slate-500">
                                                 {isDraft
                                                     ? `Creada el ${formatDate(invoice.createdAt)}`

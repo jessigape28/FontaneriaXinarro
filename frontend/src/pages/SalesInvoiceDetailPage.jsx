@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { getSalesInvoice } from "../api/salesInvoices";
-import { formatCurrency, formatDate } from "../utils/format";
-import { alertClass, cardClass, INVOICE_STATUS_STYLES } from "../components/uiClasses";
+import { getSalesInvoice, getSalesInvoiceChanges, issueSalesInvoice } from "../api/salesInvoices";
+import { formatCurrency, formatDate, formatDateTime } from "../utils/format";
+import { alertClass, buttonPrimary, buttonSecondary, cardClass, INVOICE_STATUS_STYLES } from "../components/uiClasses";
 import { INVOICE_STATUS_LABELS, IVA_TYPE_LABELS, PAYMENT_TERM_LABELS } from "../constants/enums";
 
 function Info({ label, children }) {
@@ -22,6 +22,16 @@ export default function SalesInvoiceDetailPage() {
     const [invoice, setInvoice] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [issuing, setIssuing] = useState(false);
+    const [issueError, setIssueError] = useState(null);
+    const [changes, setChanges] = useState([]);
+
+    useEffect(() => {
+        // El historial es un extra: si falla, la factura se sigue viendo igual.
+        getSalesInvoiceChanges(id)
+            .then(setChanges)
+            .catch((err) => console.error(err));
+    }, [id]);
 
     useEffect(() => {
         getSalesInvoice(id)
@@ -50,6 +60,26 @@ export default function SalesInvoiceDetailPage() {
         );
     }
 
+    const handleIssue = async () => {
+        const confirmed = window.confirm(
+            'Vas a emitir esta factura. Se le asignará el siguiente número correlativo y ' +
+            'ya no podrá modificarse ni borrarse. ¿Continuar?'
+        );
+        if (!confirmed) return;
+
+        setIssueError(null);
+        setIssuing(true);
+
+        try {
+            // El servidor devuelve la factura ya emitida, con su número, fecha y vencimiento.
+            setInvoice(await issueSalesInvoice(id));
+        } catch (err) {
+            setIssueError(err.response?.data?.message ?? 'No se ha podido emitir la factura');
+        } finally {
+            setIssuing(false);
+        }
+    };
+
     const customerName = [invoice.customerName, invoice.customerSurname].filter(Boolean).join(' ');
 
     return (
@@ -67,11 +97,32 @@ export default function SalesInvoiceDetailPage() {
                 >
                     {INVOICE_STATUS_LABELS[invoice.status]}
                 </span>
+
+                {(invoice.status === 'DRAFT' || invoice.status === 'PENDING') && (
+                    <div className="ml-auto flex gap-3">
+                        <Link to={`/sales-invoices/${invoice.id}/edit`} className={buttonSecondary}>
+                            Editar
+                        </Link>
+                        {invoice.status === 'DRAFT' && (
+                            <button
+                                type="button"
+                                onClick={handleIssue}
+                                disabled={issuing}
+                                className={buttonPrimary}
+                            >
+                                {issuing ? 'Emitiendo...' : 'Emitir factura'}
+                            </button>
+                        )}
+                    </div>
+                )}
             </div>
+
+            {issueError && <p role="alert" className={alertClass}>{issueError}</p>}
 
             <section className={cardClass}>
                 <dl className="grid gap-4 sm:grid-cols-3">
                     <Info label="Cliente">{customerName}</Info>
+                    <Info label="Referencia">{invoice.reference}</Info>
                     <Info label="Plazo de pago">{PAYMENT_TERM_LABELS[invoice.paymentTerm]}</Info>
                     <Info label="Creada por">{invoice.createdByUsername}</Info>
                     <Info label="Fecha de creación">{formatDate(invoice.createdAt)}</Info>
@@ -165,6 +216,31 @@ export default function SalesInvoiceDetailPage() {
                     </table>
                 )}
             </section>
+
+            {changes.length > 0 && (
+                <section className={cardClass}>
+                    <h3 className="mb-4 text-base font-semibold">Historial de cambios</h3>
+
+                    <ol className="space-y-5">
+                        {changes.map((change) => (
+                            <li key={change.id} className="border-l-2 border-slate-200 pl-4">
+                                <div className="text-sm font-medium text-slate-900">
+                                    {formatDateTime(change.changedAt)}
+                                    <span className="font-normal text-slate-500"> · {change.changedByUsername}</span>
+                                </div>
+                                <div className="mt-1 text-sm text-slate-700">
+                                    <span className="font-medium">Motivo:</span> {change.reason}
+                                </div>
+                                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-600">
+                                    {change.changes.map((line, index) => (
+                                        <li key={index}>{line}</li>
+                                    ))}
+                                </ul>
+                            </li>
+                        ))}
+                    </ol>
+                </section>
+            )}
         </div>
     );
 }

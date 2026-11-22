@@ -15,6 +15,15 @@ export const formatDate = (value) => {
     return `${day}/${month}/${year}`;
 };
 
+// El backend manda fecha y hora como 'AAAA-MM-DDTHH:MM:SS...'; se muestra como 'DD/MM/AAAA HH:MM'.
+export const formatDateTime = (value) => {
+    if (!value) return '';
+
+    const [date, time = ''] = value.split('T');
+
+    return `${formatDate(date)} ${time.slice(0, 5)}`.trim();
+};
+
 // Días completos transcurridos desde una fecha 'AAAA-MM-DD' hasta hoy.
 export const daysSince = (value) => {
     if (!value) return 0;

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { getSalesInvoice } from "../api/salesInvoices";
 import { useCustomerStore } from "../store/customerStore";
 import { useItemStore } from "../store/itemStore";
 import { useSalesInvoiceStore } from "../store/salesInvoiceStore";
@@ -33,8 +34,26 @@ const calculateLine = (line, items) => {
     return { subtotalCents, ivaCents };
 };
 
+// Convierte la factura que devuelve el servidor al formato del formulario.
+// El precio de cada línea se carga tal cual está guardado, para que editar no lo cambie.
+const toForm = (invoice) => ({
+    customerId: String(invoice.customerId),
+    paymentTerm: invoice.paymentTerm ?? 'CASH',
+    reference: invoice.reference ?? '',
+    notes: invoice.notes ?? '',
+    lines: invoice.lines.map((line) => ({
+        itemId: line.idItem != null ? String(line.idItem) : '',
+        description: line.description ?? '',
+        quantity: String(line.quantity),
+        unitPrice: String(line.unitPrice),
+        ivaType: line.ivaType,
+    })),
+});
+
 export default function SalesInvoiceFormPage() {
     const navigate = useNavigate();
+    const { id } = useParams();
+    const isEditing = Boolean(id);
 
     const customers = useCustomerStore((state) => state.customers);
     const customersLoading = useCustomerStore((state) => state.loading);
@@ -45,18 +64,58 @@ export default function SalesInvoiceFormPage() {
     const fetchItems = useItemStore((state) => state.fetchItems);
 
     const addSalesInvoice = useSalesInvoiceStore((state) => state.addSalesInvoice);
+    const editSalesInvoice = useSalesInvoiceStore((state) => state.editSalesInvoice);
 
     const [customerId, setCustomerId] = useState('');
     const [paymentTerm, setPaymentTerm] = useState('CASH');
+    const [reference, setReference] = useState('');
     const [notes, setNotes] = useState('');
+    // Solo en modo edición de una factura ya emitida: su número y el motivo del cambio.
+    const [isIssued, setIsIssued] = useState(false);
+    const [invoiceNumber, setInvoiceNumber] = useState('');
+    const [reason, setReason] = useState('');
     const [lines, setLines] = useState([emptyLine(DEFAULT_IVA)]);
     const [error, setError] = useState(null);
+    const [loadError, setLoadError] = useState(null);
+    const [loadingInvoice, setLoadingInvoice] = useState(isEditing);
     const [saving, setSaving] = useState(false);
 
     useEffect(() => {
         fetchCustomers();
         fetchItems();
     }, [fetchCustomers, fetchItems]);
+
+    // En modo edición, carga el borrador y rellena el formulario con sus datos.
+    useEffect(() => {
+        if (!isEditing) return;
+
+        getSalesInvoice(id)
+            .then((invoice) => {
+                if (invoice.status !== 'DRAFT' && invoice.status !== 'PENDING') {
+                    setLoadError('Una factura pagada o anulada no se puede editar');
+                    return;
+                }
+
+                setIsIssued(invoice.status === 'PENDING');
+                setInvoiceNumber(invoice.number ?? '');
+
+                const form = toForm(invoice);
+                setCustomerId(form.customerId);
+                setPaymentTerm(form.paymentTerm);
+                setReference(form.reference);
+                setNotes(form.notes);
+                setLines(form.lines);
+            })
+            .catch((err) => {
+                console.error(err);
+                setLoadError(
+                    err.response?.status === 404
+                        ? 'La factura no existe'
+                        : 'No se ha podido cargar la factura'
+                );
+            })
+            .finally(() => setLoadingInvoice(false));
+    }, [id, isEditing]);
 
     // Al elegir cliente, todas las líneas pasan al IVA de ese cliente (se puede cambiar línea a línea).
     const handleCustomerChange = (newCustomerId) => {
@@ -70,7 +129,23 @@ export default function SalesInvoiceFormPage() {
 
     const updateLine = (index, name, value) => {
         setLines((prev) =>
-            prev.map((line, i) => (i === index ? { ...line, [name]: value } : line))
+            prev.map((line, i) => {
+                if (i !== index) return line;
+                if (name !== 'itemId') return { ...line, [name]: value };
+
+                // Al cambiar de artículo, el precio y la descripción dejan de ser los del anterior,
+                // salvo que la descripción sea una que escribiste tú a mano.
+                const previousItem = items.find((item) => String(item.id) === line.itemId);
+                const hasCustomDescription =
+                    line.description !== '' && line.description !== previousItem?.name;
+
+                return {
+                    ...line,
+                    itemId: value,
+                    unitPrice: '',
+                    description: hasCustomDescription ? line.description : '',
+                };
+            })
         );
     };
 
@@ -122,6 +197,11 @@ export default function SalesInvoiceFormPage() {
             return;
         }
 
+        if (isIssued && !reason.trim()) {
+            setError('Indica el motivo del cambio: quedará registrado en el historial');
+            return;
+        }
+
         if (lines.length === 0) {
             setError('Añade al menos una línea a la factura');
             return;
@@ -138,7 +218,9 @@ export default function SalesInvoiceFormPage() {
         const payload = {
             customerId: Number(customerId),
             paymentTerm,
+            reference: toNull(reference),
             notes: toNull(notes),
+            reason: isIssued ? reason.trim() : null,
             invoiceLines: lines.map((line) => ({
                 itemId: Number(line.itemId),
                 description: toNull(line.description),
@@ -149,8 +231,10 @@ export default function SalesInvoiceFormPage() {
         };
 
         try {
-            const created = await addSalesInvoice(payload);
-            navigate(`/sales-invoices/${created.id}`);
+            const saved = isEditing
+                ? await editSalesInvoice(id, payload)
+                : await addSalesInvoice(payload);
+            navigate(`/sales-invoices/${saved.id}`);
         } catch (err) {
             setError(err.response?.data?.message ?? 'No se ha podido guardar la factura');
         } finally {
@@ -158,16 +242,60 @@ export default function SalesInvoiceFormPage() {
         }
     };
 
-    if (customersLoading || itemsLoading) return <p className="text-slate-500">Cargando...</p>;
+    if (customersLoading || itemsLoading || loadingInvoice) {
+        return <p className="text-slate-500">Cargando...</p>;
+    }
+
+    if (loadError) {
+        return (
+            <div className="mx-auto max-w-4xl space-y-4">
+                <p role="alert" className={alertClass}>{loadError}</p>
+                <Link to="/sales-invoices" className="text-sm font-medium text-blue-600 hover:underline">
+                    ← Volver a las facturas
+                </Link>
+            </div>
+        );
+    }
 
     return (
         <form onSubmit={handleSubmit} className="mx-auto max-w-4xl space-y-6">
             <div>
-                <h2 className="text-2xl font-semibold">Nueva factura de venta</h2>
-                <p className="mt-1 text-sm text-slate-500">
-                    Se guarda como borrador, sin número. Podrás revisarla antes de emitirla.
-                </p>
+                <h2 className="text-2xl font-semibold">
+                    {isIssued
+                        ? `Editar factura ${invoiceNumber}`
+                        : isEditing
+                            ? 'Editar borrador de factura'
+                            : 'Nueva factura de venta'}
+                </h2>
+                {!isIssued && (
+                    <p className="mt-1 text-sm text-slate-500">
+                        Se guarda como borrador, sin número. Podrás revisarla antes de emitirla.
+                    </p>
+                )}
             </div>
+
+            {isIssued && (
+                <section className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                    <p className="font-medium">Esta factura ya está emitida.</p>
+                    <p className="mt-1">
+                        Puedes modificarla, pero el cambio quedará registrado en su historial (quién, cuándo,
+                        el motivo y qué ha cambiado). El número y la fecha de emisión no cambian, y el
+                        vencimiento se recalcula con el nuevo total.
+                    </p>
+                    <div className="mt-3">
+                        <Field label="Motivo del cambio (obligatorio)" htmlFor="reason">
+                            <input
+                                id="reason"
+                                value={reason}
+                                onChange={(e) => setReason(e.target.value)}
+                                maxLength={500}
+                                placeholder="Ej.: corrección de importes pedida por la aseguradora"
+                                className={inputClass}
+                            />
+                        </Field>
+                    </div>
+                </section>
+            )}
 
             <section className={cardClass}>
                 <h3 className="mb-4 text-base font-semibold">Datos de la factura</h3>
@@ -196,7 +324,18 @@ export default function SalesInvoiceFormPage() {
                         </select>
                     </Field>
 
-                    <Field label="Notas" htmlFor="notes">
+                    <Field label="Referencia (opcional)" htmlFor="reference">
+                        <input
+                            id="reference"
+                            value={reference}
+                            onChange={(e) => setReference(e.target.value)}
+                            maxLength={60}
+                            placeholder="Nº de obra, de presupuesto..."
+                            className={inputClass}
+                        />
+                    </Field>
+
+                    <Field label="Notas" htmlFor="notes" className="sm:col-span-2">
                         <input
                             id="notes"
                             value={notes}
@@ -331,7 +470,7 @@ export default function SalesInvoiceFormPage() {
             <div className="flex justify-end gap-3">
                 <Link to="/sales-invoices" className={buttonSecondary}>Cancelar</Link>
                 <button type="submit" disabled={saving} className={buttonPrimary}>
-                    {saving ? 'Guardando...' : 'Guardar borrador'}
+                    {saving ? 'Guardando...' : isEditing ? 'Guardar cambios' : 'Guardar borrador'}
                 </button>
             </div>
         </form>

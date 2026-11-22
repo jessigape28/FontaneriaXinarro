@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -19,7 +20,12 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 public class SalesInvoice extends Invoice{
-    
+
+    // Referencia libre y manual (nº de obra, de presupuesto...). No es el número fiscal de la
+    // factura, que se asigna al emitirla y debe ser correlativo.
+    @Column(length = 60)
+    private String reference;
+
     @ManyToOne
     @JoinColumn(name = "customer_id", nullable = false)
     private Customer customer;

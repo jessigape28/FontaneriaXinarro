@@ -10,6 +10,7 @@ import com.fontaneriaxinarro.backend.model.enums.PaymentTerm;
 public record SalesInvoiceDTO(
     Long id,
     String number,
+    String reference,
     LocalDate createdAt,
     LocalDate issueDate,
     String invoiceFilePath,

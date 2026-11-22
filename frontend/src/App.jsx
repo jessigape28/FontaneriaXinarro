@@ -63,6 +63,7 @@ function App() {
           <Route path="/sales-invoices" element={<SalesInvoicesPage />} />
           <Route path="/sales-invoices/new" element={<SalesInvoiceFormPage />} />
           <Route path="/sales-invoices/:id" element={<SalesInvoiceDetailPage />} />
+          <Route path="/sales-invoices/:id/edit" element={<SalesInvoiceFormPage />} />
         </Route>
       </Route>
 

@@ -6,8 +6,17 @@ export const getSalesInvoices = () =>
 export const getSalesInvoice = (id) =>
     api.get(`/sales-invoices/${id}`).then((response) => response.data);
 
+export const getSalesInvoiceChanges = (id) =>
+    api.get(`/sales-invoices/${id}/changes`).then((response) => response.data);
+
 export const createSalesInvoice = (salesInvoice) =>
     api.post('/sales-invoices', salesInvoice).then((response) => response.data);
+
+export const updateSalesInvoice = (id, salesInvoice) =>
+    api.put(`/sales-invoices/${id}`, salesInvoice).then((response) => response.data);
+
+export const issueSalesInvoice = (id) =>
+    api.post(`/sales-invoices/${id}/issue`).then((response) => response.data);
 
 export const deleteSalesInvoice = (id) =>
     api.delete(`/sales-invoices/${id}`);
