@@ -58,6 +58,18 @@ export const IVA_TYPE_LABELS = {
     GENERAL_21: 'General (21%)',
 };
 
+// Porcentaje de cada tipo de IVA. Solo se usa para la vista previa de totales en el formulario:
+// el importe definitivo siempre lo calcula el servidor.
+export const IVA_RATES = {
+    EXEMPT: 0,
+    REDUCED_10: 10,
+    GENERAL_21: 21,
+};
+
+export const PAYMENT_TERMS = Object.entries(PAYMENT_TERM_LABELS).map(
+    ([value, label]) => ({ value, label })
+);
+
 export const formatProvince = (code) => 
     code
         .split('_')

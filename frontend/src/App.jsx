@@ -16,6 +16,7 @@ import PropertyAdministratorsPage from './pages/PropertyAdministratorsPage';
 import PropertyAdministratorFormPage from './pages/PropertyAdministratorFormPage';
 import SalesInvoicesPage from './pages/SalesInvoicesPage';
 import SalesInvoiceDetailPage from './pages/SalesInvoiceDetailPage';
+import SalesInvoiceFormPage from './pages/SalesInvoiceFormPage';
 
 
 function App() {
@@ -60,6 +61,7 @@ function App() {
           <Route path="/property-administrators/:id/edit" element={<PropertyAdministratorFormPage />} />
 
           <Route path="/sales-invoices" element={<SalesInvoicesPage />} />
+          <Route path="/sales-invoices/new" element={<SalesInvoiceFormPage />} />
           <Route path="/sales-invoices/:id" element={<SalesInvoiceDetailPage />} />
         </Route>
       </Route>

@@ -52,6 +52,12 @@ export default function SalesInvoicesPage() {
         <section>
             <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
                 <h2 className="text-2xl font-semibold">Facturas de venta</h2>
+                <Link
+                    to="/sales-invoices/new"
+                    className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700"
+                >
+                    Nueva factura
+                </Link>
             </div>
 
             <div className="mb-4 flex flex-wrap gap-3">

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { deleteSalesInvoice, getSalesInvoices } from '../api/salesInvoices';
+import { createSalesInvoice, deleteSalesInvoice, getSalesInvoices } from '../api/salesInvoices';
 
 export const useSalesInvoiceStore = create((set) => ({
     salesInvoices: [],
@@ -16,6 +16,12 @@ export const useSalesInvoiceStore = create((set) => ({
             console.error('Error fetching sales invoices', err);
             set({ error: 'No se han podido cargar las facturas', loading: false });
         }
+    },
+
+    addSalesInvoice: async (salesInvoice) => {
+        const created = await createSalesInvoice(salesInvoice);
+
+        return created;
     },
 
     removeSalesInvoice: async (id) => {
