@@ -155,6 +155,14 @@ export default function PurchaseInvoiceDetailPage() {
                 onUndo={handleUndo}
                 undoNeedsReason={false}
                 emptyText="Esta factura no tiene vencimientos."
+                headerExtra={
+                    <Link
+                        to={`/reports?type=purchase&tab=payments&invoiceId=${invoice.id}`}
+                        className="font-medium text-blue-600 hover:underline"
+                    >
+                        Listado y exportación de pagos
+                    </Link>
+                }
             />
         </div>
     );

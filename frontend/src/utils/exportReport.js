@@ -45,7 +45,10 @@ const saveBlob = (blob, fileName) => {
 };
 
 // Las librerías pesan bastante: solo se descargan cuando alguien pulsa "Excel" o "PDF".
-export async function exportExcel({ fileName, sheetName, title, subtitle, columns, rows, totals }) {
+// El desglose de IVA (opcional) es una lista de { label, base, vat } que se añade debajo del listado.
+const VAT_HEADERS = ['Tipo de IVA', 'Base imponible', 'Cuota de IVA'];
+
+export async function exportExcel({ fileName, sheetName, title, subtitle, columns, rows, totals, vatBreakdown }) {
     const { default: ExcelJS } = await import('exceljs');
 
     const workbook = new ExcelJS.Workbook();
@@ -77,6 +80,25 @@ export async function exportExcel({ fileName, sheetName, title, subtitle, column
         if (column.type === 'money') sheetColumn.numFmt = '#,##0.00 "€"';
     });
 
+    if (vatBreakdown?.length > 0) {
+        sheet.addRow([]);
+        sheet.addRow(['Desglose de IVA']).font = { bold: true, size: 12 };
+
+        const vatHeader = sheet.addRow(VAT_HEADERS);
+        vatHeader.font = { bold: true };
+        vatHeader.eachCell((cell) => {
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+        });
+
+        vatBreakdown.forEach((item) => {
+            const row = sheet.addRow([item.label, Number(item.base), Number(item.vat)]);
+
+            // Estas columnas son de otro tipo en el listado de arriba, así que el formato va celda a celda.
+            row.getCell(2).numFmt = '#,##0.00 "€"';
+            row.getCell(3).numFmt = '#,##0.00 "€"';
+        });
+    }
+
     const buffer = await workbook.xlsx.writeBuffer();
 
     saveBlob(
@@ -85,7 +107,7 @@ export async function exportExcel({ fileName, sheetName, title, subtitle, column
     );
 }
 
-export async function exportPdf({ fileName, title, subtitle, columns, rows, totals }) {
+export async function exportPdf({ fileName, title, subtitle, columns, rows, totals, vatBreakdown }) {
     const { jsPDF } = await import('jspdf');
     const { default: autoTable } = await import('jspdf-autotable');
 
@@ -117,6 +139,24 @@ export async function exportPdf({ fileName, title, subtitle, columns, rows, tota
         footStyles: { fillColor: [241, 245, 249], textColor: 20, fontStyle: 'bold' },
         columnStyles,
     });
+
+    if (vatBreakdown?.length > 0) {
+        // autoTable deja en doc.lastAutoTable dónde acabó la tabla; el desglose empieza justo debajo.
+        const startY = (doc.lastAutoTable?.finalY ?? 30) + 10;
+
+        doc.setFontSize(11);
+        doc.text('Desglose de IVA', 14, startY);
+
+        autoTable(doc, {
+            startY: startY + 3,
+            head: [VAT_HEADERS],
+            body: vatBreakdown.map((item) => [item.label, formatCurrency(item.base), formatCurrency(item.vat)]),
+            styles: { fontSize: 8, cellPadding: 1.5 },
+            headStyles: { fillColor: [51, 65, 85] },
+            columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' } },
+            tableWidth: 120,
+        });
+    }
 
     doc.save(`${fileName}.pdf`);
 }

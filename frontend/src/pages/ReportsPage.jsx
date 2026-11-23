@@ -1,17 +1,24 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { getSalesInvoicesReport, getSalesPaymentsReport } from "../api/reports";
+import {
+    getPurchaseInvoicesReport,
+    getPurchasePaymentsReport,
+    getSalesInvoicesReport,
+    getSalesPaymentsReport,
+} from "../api/reports";
 import { useCustomerStore } from "../store/customerStore";
+import { usePurchaseInvoiceStore } from "../store/purchaseInvoiceStore";
 import { useSalesInvoiceStore } from "../store/salesInvoiceStore";
+import { useSupplierStore } from "../store/supplierStore";
 import SearchSelect from "../components/SearchSelect";
 import { alertClass, buttonSecondary, cardClass, inputClass } from "../components/uiClasses";
-import { INVOICE_STATUS_LABELS, PAYMENT_OPTION_LABELS } from "../constants/enums";
+import { INVOICE_STATUS_LABELS, IVA_TYPE_LABELS, PAYMENT_OPTION_LABELS } from "../constants/enums";
 import { formatCurrency, formatDate } from "../utils/format";
 import { exportExcel, exportPdf, textValue } from "../utils/exportReport";
 
 const TABS = [
     { id: 'invoices', label: 'Facturas' },
-    { id: 'payments', label: 'Pagos (cobros y vencimientos)' },
+    { id: 'payments', label: 'Pagos (vencimientos)' },
 ];
 
 // Rangos de los periodos fiscales de un año: [desde, hasta].
@@ -28,7 +35,10 @@ const periodRange = (year, period) => {
     return [`${year}-${start}`, `${year}-${end}`];
 };
 
-const INVOICE_COLUMNS = [
+const statusLabel = (row) => INVOICE_STATUS_LABELS[row.invoiceStatus] ?? '';
+const methodLabel = (row) => PAYMENT_OPTION_LABELS[row.method] ?? '';
+
+const SALES_INVOICE_COLUMNS = [
     { header: 'Nº factura', key: 'number', width: 16 },
     { header: 'Fecha emisión', key: 'issueDate', type: 'date', width: 14 },
     { header: 'Cliente', key: 'customerName', width: 30 },
@@ -49,7 +59,19 @@ const INVOICE_COLUMNS = [
     },
 ];
 
-const PAYMENT_COLUMNS = [
+const PURCHASE_INVOICE_COLUMNS = [
+    { header: 'Nº factura proveedor', key: 'number', width: 20 },
+    { header: 'Fecha factura', key: 'issueDate', type: 'date', width: 14 },
+    { header: 'Proveedor', key: 'supplierName', width: 30 },
+    { header: 'CIF', key: 'supplierTaxId', width: 14 },
+    { header: 'Base imponible', key: 'subtotal', type: 'money', width: 16 },
+    { header: 'IVA soportado', key: 'ivaAmount', type: 'money', width: 16 },
+    { header: 'Total', key: 'total', type: 'money', width: 14 },
+    { header: 'Pagado', key: 'paidAmount', type: 'money', width: 14 },
+    { header: 'Pendiente', key: 'pendingAmount', type: 'money', width: 14 },
+];
+
+const SALES_PAYMENT_COLUMNS = [
     { header: 'Nº factura', key: 'invoiceNumber', width: 16 },
     { header: 'Cliente', key: 'customerName', width: 30 },
     { header: 'Fecha emisión', key: 'issueDate', type: 'date', width: 14 },
@@ -57,35 +79,77 @@ const PAYMENT_COLUMNS = [
     { header: 'Importe', key: 'amount', type: 'money', width: 14 },
     { header: 'Estado', key: 'state', width: 12, value: (row) => (row.paid ? 'Cobrado' : 'Pendiente') },
     { header: 'Fecha de cobro', key: 'paymentDate', type: 'date', width: 14 },
-    {
-        header: 'Forma de pago',
-        key: 'method',
-        width: 22,
-        value: (row) => PAYMENT_OPTION_LABELS[row.method] ?? '',
-    },
-    {
-        header: 'Estado de la factura',
-        key: 'invoiceStatus',
-        width: 18,
-        value: (row) => INVOICE_STATUS_LABELS[row.invoiceStatus] ?? '',
-    },
+    { header: 'Forma de pago', key: 'method', width: 22, value: methodLabel },
+    { header: 'Estado de la factura', key: 'invoiceStatus', width: 18, value: statusLabel },
 ];
+
+const PURCHASE_PAYMENT_COLUMNS = [
+    { header: 'Nº factura proveedor', key: 'invoiceNumber', width: 20 },
+    { header: 'Proveedor', key: 'supplierName', width: 30 },
+    { header: 'Fecha factura', key: 'issueDate', type: 'date', width: 14 },
+    { header: 'Vencimiento', key: 'dueDate', type: 'date', width: 14 },
+    { header: 'Importe', key: 'amount', type: 'money', width: 14 },
+    { header: 'Estado', key: 'state', width: 12, value: (row) => (row.paid ? 'Pagado' : 'Pendiente') },
+    { header: 'Fecha de pago', key: 'paymentDate', type: 'date', width: 14 },
+    { header: 'Forma de pago', key: 'method', width: 22, value: methodLabel },
+    { header: 'Estado de la factura', key: 'invoiceStatus', width: 18, value: statusLabel },
+];
+
+// Todo lo que cambia entre el listado de ventas y el de compras.
+const CONFIG = {
+    sales: {
+        label: 'Ventas',
+        party: 'Cliente',
+        partyParam: 'customerId',
+        allParties: 'Todos los clientes',
+        dateWord: 'Emitidas',
+        dateDescription: 'Emisión',
+        paidWord: 'cobrados',
+        paidTotalWord: 'Cobrado',
+        invoicesTitle: 'Listado de facturas de venta',
+        paymentsTitle: 'Listado de pagos de facturas de venta',
+        filePrefix: 'ventas',
+        invoicesApi: getSalesInvoicesReport,
+        paymentsApi: getSalesPaymentsReport,
+        invoiceColumns: SALES_INVOICE_COLUMNS,
+        paymentColumns: SALES_PAYMENT_COLUMNS,
+    },
+    purchase: {
+        label: 'Compras',
+        party: 'Proveedor',
+        partyParam: 'supplierId',
+        allParties: 'Todos los proveedores',
+        dateWord: 'Con fecha',
+        dateDescription: 'Fecha de factura',
+        paidWord: 'pagados',
+        paidTotalWord: 'Pagado',
+        invoicesTitle: 'Listado de facturas de compra',
+        paymentsTitle: 'Listado de pagos de facturas de compra',
+        filePrefix: 'compras',
+        invoicesApi: getPurchaseInvoicesReport,
+        paymentsApi: getPurchasePaymentsReport,
+        invoiceColumns: PURCHASE_INVOICE_COLUMNS,
+        paymentColumns: PURCHASE_PAYMENT_COLUMNS,
+    },
+};
 
 export default function ReportsPage() {
     const [searchParams, setSearchParams] = useSearchParams();
+    const type = searchParams.get('type') === 'purchase' ? 'purchase' : 'sales';
     const tab = searchParams.get('tab') === 'payments' ? 'payments' : 'invoices';
+    const config = CONFIG[type];
 
     const currentYear = new Date().getFullYear();
     const [initialFrom, initialTo] = periodRange(currentYear, 'year');
 
-    // Si se llega desde una factura (enlace "Ver cobros"), viene filtrada por ella y sin límite de
-    // fechas, para que estas no la oculten.
+    // Si se llega desde una factura (enlace "Listado y exportación de pagos"), viene filtrada por ella y sin
+    // límite de fechas, para que estas no la oculten.
     const arrivedFromInvoice = Boolean(searchParams.get('invoiceId'));
 
     const [year, setYear] = useState(String(currentYear));
     const [from, setFrom] = useState(arrivedFromInvoice ? '' : initialFrom);
     const [to, setTo] = useState(arrivedFromInvoice ? '' : initialTo);
-    const [customerId, setCustomerId] = useState('');
+    const [partyId, setPartyId] = useState('');
     const [invoiceId, setInvoiceId] = useState(searchParams.get('invoiceId') ?? '');
     const [paid, setPaid] = useState('');
     const [exporting, setExporting] = useState(false);
@@ -94,25 +158,34 @@ export default function ReportsPage() {
 
     const customers = useCustomerStore((state) => state.customers);
     const fetchCustomers = useCustomerStore((state) => state.fetchCustomers);
+    const suppliers = useSupplierStore((state) => state.suppliers);
+    const fetchSuppliers = useSupplierStore((state) => state.fetchSuppliers);
     const salesInvoices = useSalesInvoiceStore((state) => state.salesInvoices);
     const fetchSalesInvoices = useSalesInvoiceStore((state) => state.fetchSalesInvoices);
+    const purchaseInvoices = usePurchaseInvoiceStore((state) => state.purchaseInvoices);
+    const fetchPurchaseInvoices = usePurchaseInvoiceStore((state) => state.fetchPurchaseInvoices);
 
     useEffect(() => {
-        fetchCustomers();
-        fetchSalesInvoices();
-    }, [fetchCustomers, fetchSalesInvoices]);
+        if (type === 'sales') {
+            fetchCustomers();
+            fetchSalesInvoices();
+        } else {
+            fetchSuppliers();
+            fetchPurchaseInvoices();
+        }
+    }, [type, fetchCustomers, fetchSalesInvoices, fetchSuppliers, fetchPurchaseInvoices]);
 
     const query = useMemo(
         () => tab === 'invoices'
-            ? { from, to, customerId }
-            : { from, to, customerId, invoiceId, paid },
-        [tab, from, to, customerId, invoiceId, paid]
+            ? { from, to, [config.partyParam]: partyId }
+            : { from, to, [config.partyParam]: partyId, invoiceId, paid },
+        [tab, config.partyParam, from, to, partyId, invoiceId, paid]
     );
-    const queryKey = JSON.stringify([tab, query]);
+    const queryKey = JSON.stringify([type, tab, query]);
 
     useEffect(() => {
         let cancelled = false;
-        const request = tab === 'invoices' ? getSalesInvoicesReport(query) : getSalesPaymentsReport(query);
+        const request = tab === 'invoices' ? config.invoicesApi(query) : config.paymentsApi(query);
 
         request
             .then((data) => {
@@ -132,27 +205,49 @@ export default function ReportsPage() {
         return () => {
             cancelled = true;
         };
-    }, [tab, query, queryKey]);
+    }, [tab, config, query, queryKey]);
 
     const loading = result.key !== queryKey;
     const data = loading ? null : result.data;
     const rows = data?.rows ?? [];
-    const columns = tab === 'invoices' ? INVOICE_COLUMNS : PAYMENT_COLUMNS;
+    const columns = tab === 'invoices' ? config.invoiceColumns : config.paymentColumns;
 
-    const customerOptions = customers.map((customer) => ({
-        value: customer.id,
-        label: `${[customer.name, customer.surname].filter(Boolean).join(' ')} (${customer.dniCif})`,
-        searchText: [customer.name, customer.surname, customer.dniCif].filter(Boolean).join(' '),
-    }));
-
-    const invoiceOptions = salesInvoices
-        .filter((invoice) => invoice.number)
-        .map((invoice) => ({
-            value: invoice.id,
-            label: invoice.number,
-            detail: [invoice.customerName, invoice.customerSurname].filter(Boolean).join(' '),
-            searchText: `${invoice.number} ${invoice.customerName ?? ''} ${invoice.customerSurname ?? ''}`,
+    const partyOptions = type === 'sales'
+        ? customers.map((customer) => ({
+            value: customer.id,
+            label: `${[customer.name, customer.surname].filter(Boolean).join(' ')} (${customer.dniCif})`,
+            searchText: [customer.name, customer.surname, customer.dniCif].filter(Boolean).join(' '),
+        }))
+        : suppliers.map((supplier) => ({
+            value: supplier.id,
+            label: `${supplier.name} (${supplier.cif})`,
+            searchText: [supplier.name, supplier.cif].filter(Boolean).join(' '),
         }));
+
+    // Una factura de venta sin número es un borrador y no sale en los listados.
+    const invoiceOptions = type === 'sales'
+        ? salesInvoices
+            .filter((invoice) => invoice.number)
+            .map((invoice) => ({
+                value: invoice.id,
+                label: invoice.number,
+                detail: [invoice.customerName, invoice.customerSurname].filter(Boolean).join(' '),
+                searchText: `${invoice.number} ${invoice.customerName ?? ''} ${invoice.customerSurname ?? ''}`,
+            }))
+        : purchaseInvoices.map((invoice) => ({
+            value: invoice.id,
+            label: `${invoice.number} · ${invoice.supplierName}`,
+            searchText: `${invoice.number} ${invoice.supplierName ?? ''}`,
+        }));
+
+    // Cambiar entre ventas y compras empieza de cero los filtros que no se pueden compartir.
+    const changeType = (newType) => {
+        if (newType === type) return;
+
+        setPartyId('');
+        setInvoiceId('');
+        setSearchParams({ type: newType, tab });
+    };
 
     const applyPeriod = (period) => {
         const [start, end] = periodRange(year, period);
@@ -166,16 +261,16 @@ export default function ReportsPage() {
         const parts = [];
 
         if (from || to) {
-            parts.push(`Emisión ${from ? `desde ${formatDate(from)}` : ''}${from && to ? ' ' : ''}${to ? `hasta ${formatDate(to)}` : ''}`);
+            parts.push(`${config.dateDescription} ${from ? `desde ${formatDate(from)}` : ''}${from && to ? ' ' : ''}${to ? `hasta ${formatDate(to)}` : ''}`);
         }
-        if (customerId) {
-            parts.push(`Cliente: ${customerOptions.find((option) => String(option.value) === customerId)?.label ?? ''}`);
+        if (partyId) {
+            parts.push(`${config.party}: ${partyOptions.find((option) => String(option.value) === partyId)?.label ?? ''}`);
         }
         if (tab === 'payments' && invoiceId) {
             parts.push(`Factura: ${invoiceOptions.find((option) => String(option.value) === invoiceId)?.label ?? ''}`);
         }
         if (tab === 'payments' && paid) {
-            parts.push(paid === 'true' ? 'Solo cobrados' : 'Solo pendientes');
+            parts.push(paid === 'true' ? `Solo ${config.paidWord}` : 'Solo pendientes');
         }
 
         return parts.length > 0 ? parts.join(' · ') : 'Sin filtros';
@@ -183,29 +278,21 @@ export default function ReportsPage() {
 
     const exportOptions = () => {
         const isInvoices = tab === 'invoices';
-        const title = isInvoices ? 'Listado de facturas de venta' : 'Listado de pagos de facturas de venta';
         let subtitle = describeFilters();
 
         if (!isInvoices) {
-            subtitle += ` · Cobrado: ${formatCurrency(data.totalPaid)} · Pendiente: ${formatCurrency(data.totalPending)}`;
+            subtitle += ` · ${config.paidTotalWord}: ${formatCurrency(data.totalPaid)} · Pendiente: ${formatCurrency(data.totalPending)}`;
         }
 
         return {
-            fileName: `${isInvoices ? 'facturas' : 'pagos'}-${from || 'inicio'}_${to || 'hoy'}`,
+            fileName: `${config.filePrefix}-${isInvoices ? 'facturas' : 'pagos'}-${from || 'inicio'}_${to || 'hoy'}`,
             sheetName: isInvoices ? 'Facturas' : 'Pagos',
-            title,
+            title: isInvoices ? config.invoicesTitle : config.paymentsTitle,
             subtitle,
             columns,
             rows,
-            totals: isInvoices
-                ? {
-                    subtotal: data.totalSubtotal,
-                    ivaAmount: data.totalIva,
-                    total: data.total,
-                    paidAmount: data.totalPaid,
-                    pendingAmount: data.totalPending,
-                }
-                : null,
+            totals: isInvoices ? invoiceTotals : null,
+            vatBreakdown: isInvoices ? vatRows : null,
         };
     };
 
@@ -224,16 +311,53 @@ export default function ReportsPage() {
         }
     };
 
+    // Totales del listado de facturas, por clave de columna. La fila de totales se pinta sola a partir de ellos.
+    const invoiceTotals = data && tab === 'invoices'
+        ? {
+            subtotal: data.totalSubtotal,
+            ivaAmount: data.totalIva,
+            total: data.total,
+            paidAmount: data.totalPaid,
+            pendingAmount: data.totalPending,
+        }
+        : null;
+    const firstMoneyColumn = columns.findIndex((column) => column.type === 'money');
+
+    // Desglose de IVA por tipo (solo en el listado de facturas), con su porcentaje en el nombre.
+    const vatRows = (data && tab === 'invoices' ? data.vatBreakdown : []).map((item) => ({
+        label: IVA_TYPE_LABELS[item.ivaType] ?? item.ivaType,
+        base: item.base,
+        vat: item.vat,
+    }));
+
     return (
         <section className="space-y-6">
-            <h2 className="text-2xl font-semibold">Listados</h2>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+                <h2 className="text-2xl font-semibold">Listados</h2>
+
+                <div className="inline-flex rounded-md border border-slate-300 bg-white p-0.5" role="group" aria-label="Tipo de listado">
+                    {Object.entries(CONFIG).map(([key, item]) => (
+                        <button
+                            key={key}
+                            type="button"
+                            onClick={() => changeType(key)}
+                            aria-pressed={type === key}
+                            className={`rounded px-4 py-1.5 text-sm font-medium ${
+                                type === key ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+                            }`}
+                        >
+                            {item.label}
+                        </button>
+                    ))}
+                </div>
+            </div>
 
             <div className="flex gap-2 border-b border-slate-200">
                 {TABS.map((item) => (
                     <button
                         key={item.id}
                         type="button"
-                        onClick={() => setSearchParams({ tab: item.id })}
+                        onClick={() => setSearchParams({ type, tab: item.id })}
                         className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${
                             tab === item.id
                                 ? 'border-blue-600 text-blue-700'
@@ -276,7 +400,7 @@ export default function ReportsPage() {
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <div>
                         <label htmlFor="reportFrom" className="block text-xs font-medium text-slate-600">
-                            Emitidas desde
+                            {config.dateWord} desde
                         </label>
                         <input
                             id="reportFrom"
@@ -288,7 +412,7 @@ export default function ReportsPage() {
                     </div>
                     <div>
                         <label htmlFor="reportTo" className="block text-xs font-medium text-slate-600">
-                            Emitidas hasta
+                            {config.dateWord} hasta
                         </label>
                         <input
                             id="reportTo"
@@ -300,23 +424,23 @@ export default function ReportsPage() {
                     </div>
 
                     <div>
-                        <label htmlFor="reportCustomer" className="block text-xs font-medium text-slate-600">
-                            Cliente
+                        <label htmlFor="reportParty" className="block text-xs font-medium text-slate-600">
+                            {config.party}
                         </label>
                         <SearchSelect
-                            id="reportCustomer"
-                            options={customerOptions}
-                            value={customerId}
-                            onChange={setCustomerId}
-                            placeholder="Todos los clientes"
+                            id="reportParty"
+                            options={partyOptions}
+                            value={partyId}
+                            onChange={setPartyId}
+                            placeholder={config.allParties}
                         />
-                        {customerId && (
+                        {partyId && (
                             <button
                                 type="button"
-                                onClick={() => setCustomerId('')}
+                                onClick={() => setPartyId('')}
                                 className="mt-1 text-xs font-medium text-blue-600 hover:underline"
                             >
-                                Quitar cliente
+                                Quitar {config.party.toLowerCase()}
                             </button>
                         )}
                     </div>
@@ -355,8 +479,8 @@ export default function ReportsPage() {
                                     onChange={(e) => setPaid(e.target.value)}
                                     className={inputClass}
                                 >
-                                    <option value="">Cobrados y pendientes</option>
-                                    <option value="true">Solo cobrados</option>
+                                    <option value="">{`${config.paidTotalWord} y pendientes`}</option>
+                                    <option value="true">{`Solo ${config.paidWord}`}</option>
                                     <option value="false">Solo pendientes</option>
                                 </select>
                             </div>
@@ -376,7 +500,7 @@ export default function ReportsPage() {
                             {rows.length} {rows.length === 1 ? 'fila' : 'filas'}
                             {tab === 'payments' && (
                                 <>
-                                    {' · '}Cobrado: <span className="font-medium text-green-700">{formatCurrency(data.totalPaid)}</span>
+                                    {' · '}{config.paidTotalWord}: <span className="font-medium text-green-700">{formatCurrency(data.totalPaid)}</span>
                                     {' · '}Pendiente: <span className="font-medium text-amber-700">{formatCurrency(data.totalPending)}</span>
                                 </>
                             )}
@@ -434,19 +558,44 @@ export default function ReportsPage() {
                                         </tr>
                                     ))}
                                 </tbody>
-                                {tab === 'invoices' && (
+                                {invoiceTotals && (
                                     <tfoot className="bg-slate-50 font-semibold text-slate-900">
                                         <tr>
-                                            <td className="px-4 py-3" colSpan={4}>TOTAL</td>
-                                            <td className="px-4 py-3 text-right">{formatCurrency(data.totalSubtotal)}</td>
-                                            <td className="px-4 py-3 text-right">{formatCurrency(data.totalIva)}</td>
-                                            <td className="px-4 py-3 text-right">{formatCurrency(data.total)}</td>
-                                            <td className="px-4 py-3 text-right">{formatCurrency(data.totalPaid)}</td>
-                                            <td className="px-4 py-3 text-right">{formatCurrency(data.totalPending)}</td>
-                                            <td></td>
+                                            <td className="px-4 py-3" colSpan={firstMoneyColumn}>TOTAL</td>
+                                            {columns.slice(firstMoneyColumn).map((column) => (
+                                                <td key={column.key} className="px-4 py-3 text-right">
+                                                    {invoiceTotals[column.key] != null && formatCurrency(invoiceTotals[column.key])}
+                                                </td>
+                                            ))}
                                         </tr>
                                     </tfoot>
                                 )}
+                            </table>
+                        </div>
+                    )}
+
+                    {tab === 'invoices' && vatRows.length > 0 && (
+                        <div className={cardClass}>
+                            <h3 className="mb-3 text-base font-semibold">
+                                {type === 'sales' ? 'Desglose de IVA repercutido' : 'Desglose de IVA soportado'}
+                            </h3>
+                            <table className="min-w-full max-w-xl divide-y divide-slate-200 text-sm">
+                                <thead className="text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                    <tr>
+                                        <th className="py-2 pr-4">Tipo de IVA</th>
+                                        <th className="py-2 pr-4 text-right">Base imponible</th>
+                                        <th className="py-2 text-right">Cuota</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {vatRows.map((item) => (
+                                        <tr key={item.label}>
+                                            <td className="py-2 pr-4 text-slate-700">{item.label}</td>
+                                            <td className="py-2 pr-4 text-right text-slate-900">{formatCurrency(item.base)}</td>
+                                            <td className="py-2 text-right text-slate-900">{formatCurrency(item.vat)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
                             </table>
                         </div>
                     )}

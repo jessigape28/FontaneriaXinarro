@@ -16,7 +16,9 @@ public record SalesInvoiceReportDTO(
     BigDecimal totalIva,
     BigDecimal total,
     BigDecimal totalPaid,
-    BigDecimal totalPending
+    BigDecimal totalPending,
+    // Base y cuota por tipo de IVA, para la declaración trimestral.
+    List<VatBreakdownDTO> vatBreakdown
 ) {
     public record Row(
         Long id,

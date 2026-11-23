@@ -33,9 +33,14 @@ public class SalesReportService {
     }
 
     public SalesInvoiceReportDTO invoices(LocalDate from, LocalDate to, Long customerId) {
-        List<SalesInvoiceReportDTO.Row> rows = filterInvoices(from, to, customerId, null).stream()
+        List<SalesInvoice> invoices = filterInvoices(from, to, customerId, null);
+        List<SalesInvoiceReportDTO.Row> rows = invoices.stream()
                 .map(this::toInvoiceRow)
                 .toList();
+
+        VatBreakdownBuilder breakdown = new VatBreakdownBuilder();
+        invoices.forEach(invoice -> invoice.getLines()
+                .forEach(line -> breakdown.add(line.getIvaType(), line.getSubtotal())));
 
         return new SalesInvoiceReportDTO(
                 rows,
@@ -43,7 +48,8 @@ public class SalesReportService {
                 sum(rows, SalesInvoiceReportDTO.Row::ivaAmount),
                 sum(rows, SalesInvoiceReportDTO.Row::total),
                 sum(rows, SalesInvoiceReportDTO.Row::paidAmount),
-                sum(rows, SalesInvoiceReportDTO.Row::pendingAmount));
+                sum(rows, SalesInvoiceReportDTO.Row::pendingAmount),
+                breakdown.build());
     }
 
     /**
