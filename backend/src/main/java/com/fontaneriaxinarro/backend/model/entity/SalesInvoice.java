@@ -3,6 +3,7 @@ package com.fontaneriaxinarro.backend.model.entity;
 import java.util.ArrayList;
 import java.util.List;
 
+import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -19,7 +20,12 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
+@AttributeOverride(name = "number", column = @Column(unique = true))
 public class SalesInvoice extends Invoice{
+
+    // Descripción, a menudo larga, del trabajo realizado. Sale impresa en la factura de venta.
+    @Column(name = "work_description", columnDefinition = "TEXT")
+    private String workDescription;
 
     // Referencia libre y manual (nº de obra, de presupuesto...). No es el número fiscal de la
     // factura, que se asigna al emitirla y debe ser correlativo.

@@ -33,6 +33,18 @@ export const todayISO = () => {
     return `${today.getFullYear()}-${month}-${day}`;
 };
 
+// Suma días a una fecha 'AAAA-MM-DD' y devuelve otra 'AAAA-MM-DD'. Trabaja en hora local, sin pasar por UTC.
+export const addDays = (value, days) => {
+    const [year, month, day] = value.split('-').map(Number);
+    const date = new Date(year, month - 1, day + days);
+
+    return [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, '0'),
+        String(date.getDate()).padStart(2, '0'),
+    ].join('-');
+};
+
 // Días completos transcurridos desde una fecha 'AAAA-MM-DD' hasta hoy.
 export const daysSince = (value) => {
     if (!value) return 0;

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
     collectSalesInvoicePayment,
@@ -8,22 +8,10 @@ import {
     rectifySalesInvoice,
     undoSalesInvoicePayment,
 } from "../api/salesInvoices";
-import { formatCurrency, formatDate, formatDateTime, todayISO } from "../utils/format";
-import {
-    alertClass,
-    buttonPrimary,
-    buttonSecondary,
-    cardClass,
-    INVOICE_STATUS_STYLES,
-    inputClass,
-} from "../components/uiClasses";
-import {
-    INVOICE_STATUS_LABELS,
-    IVA_TYPE_LABELS,
-    PAYMENT_OPTION_LABELS,
-    PAYMENT_OPTIONS,
-    PAYMENT_TERM_LABELS,
-} from "../constants/enums";
+import { formatCurrency, formatDate, formatDateTime } from "../utils/format";
+import InvoicePaymentsCard from "../components/InvoicePaymentsCard";
+import { alertClass, buttonPrimary, buttonSecondary, cardClass, INVOICE_STATUS_STYLES } from "../components/uiClasses";
+import { INVOICE_STATUS_LABELS, IVA_TYPE_LABELS, PAYMENT_TERM_LABELS } from "../constants/enums";
 
 function Info({ label, children }) {
     return (
@@ -49,11 +37,6 @@ function SalesInvoiceDetail({ id }) {
     const [rectifyReason, setRectifyReason] = useState('');
     const [rectifyError, setRectifyError] = useState(null);
     const [rectifying, setRectifying] = useState(false);
-    // Formulario abierto en una fila de pagos: { paymentId, type: 'collect' | 'undo' } o null.
-    const [paymentAction, setPaymentAction] = useState(null);
-    const [paymentForm, setPaymentForm] = useState({ amount: '', paymentDate: '', method: '', reason: '' });
-    const [paymentError, setPaymentError] = useState(null);
-    const [savingPayment, setSavingPayment] = useState(false);
 
     // El historial es un extra: si falla, la factura se sigue viendo igual.
     const loadChanges = () =>
@@ -140,73 +123,25 @@ function SalesInvoiceDetail({ id }) {
         }
     };
 
-    const openCollect = (payment) => {
-        setPaymentError(null);
-        setPaymentAction({ paymentId: payment.id, type: 'collect' });
-        setPaymentForm({ amount: String(payment.amount), paymentDate: todayISO(), method: '', reason: '' });
+    // Los cobros se guardan en el servidor, que devuelve la factura actualizada; después se recarga el
+    // historial. Si fallan, el error lo muestra la tarjeta de pagos.
+    const handleCollect = async (paymentId, data) => {
+        setInvoice(await collectSalesInvoicePayment(id, paymentId, data));
+        loadChanges();
     };
 
-    const openUndo = (payment) => {
-        setPaymentError(null);
-        setPaymentAction({ paymentId: payment.id, type: 'undo' });
-        setPaymentForm({ amount: '', paymentDate: '', method: '', reason: '' });
-    };
-
-    const closePaymentAction = () => {
-        setPaymentAction(null);
-        setPaymentError(null);
-    };
-
-    const handlePaymentSubmit = async (event) => {
-        event.preventDefault();
-        setPaymentError(null);
-
-        if (paymentAction.type === 'collect') {
-            if (!(Number(paymentForm.amount) > 0)) {
-                setPaymentError('Indica un importe mayor que cero');
-                return;
-            }
-            if (!paymentForm.method) {
-                setPaymentError('Indica la forma de pago');
-                return;
-            }
-        } else if (!paymentForm.reason.trim()) {
-            setPaymentError('Indica el motivo para deshacer el cobro');
-            return;
-        }
-
-        setSavingPayment(true);
-
-        try {
-            const updated = paymentAction.type === 'collect'
-                ? await collectSalesInvoicePayment(id, paymentAction.paymentId, {
-                    amount: Number(paymentForm.amount),
-                    paymentDate: paymentForm.paymentDate || null,
-                    method: paymentForm.method,
-                })
-                : await undoSalesInvoicePayment(id, paymentAction.paymentId, paymentForm.reason.trim());
-
-            setInvoice(updated);
-            setPaymentAction(null);
-            loadChanges();
-        } catch (err) {
-            setPaymentError(err.response?.data?.message ?? 'No se ha podido guardar el cobro');
-        } finally {
-            setSavingPayment(false);
-        }
+    const handleUndo = async (paymentId, reason) => {
+        setInvoice(await undoSalesInvoicePayment(id, paymentId, reason));
+        loadChanges();
     };
 
     const customerName = [invoice.customerName, invoice.customerSurname].filter(Boolean).join(' ');
     const paidAmount = invoice.payments
         .filter((payment) => payment.paid)
         .reduce((sum, payment) => sum + Number(payment.amount), 0);
-    const pendingAmount = invoice.payments
-        .filter((payment) => !payment.paid)
-        .reduce((sum, payment) => sum + Number(payment.amount), 0);
     // El servidor devuelve un único historial; aquí se separa en cobros y cambios de datos.
     const paymentHistory = changes.filter((entry) => entry.kind === 'PAYMENT' || entry.kind === 'PAYMENT_UNDO');
     const editHistory = changes.filter((entry) => entry.kind !== 'PAYMENT' && entry.kind !== 'PAYMENT_UNDO');
-    const canManagePayments =invoice.status === 'PENDING' || invoice.status === 'PAID';
     const isRectification = invoice.rectifiedInvoiceId != null;
     const canEdit = !isRectification && (invoice.status === 'DRAFT' || invoice.status === 'PENDING');
     const canRectify = !isRectification && (invoice.status === 'PENDING' || invoice.status === 'PAID');
@@ -399,190 +334,26 @@ function SalesInvoiceDetail({ id }) {
                 </div>
             </section>
 
-            <section className={cardClass}>
-                <h3 className="mb-4 text-base font-semibold">Pagos</h3>
-
-                {invoice.payments.length === 0 ? (
-                    <p className="text-sm text-slate-500">
-                        {isRectification
-                            ? 'Una factura rectificativa no genera vencimientos.'
-                            : 'Los vencimientos se crean al emitir la factura.'}
-                    </p>
-                ) : (
-                    <>
-                        <p className="mb-4 flex flex-wrap items-center gap-x-3 text-sm text-slate-600">
-                            <Link
-                                to={`/reports?tab=payments&invoiceId=${invoice.id}`}
-                                className="order-last ml-auto font-medium text-blue-600 hover:underline"
-                            >
-                                Listado y exportación de pagos
-                            </Link>
-                            <span>
-                                Cobrado: <span className="font-medium text-green-700">{formatCurrency(paidAmount)}</span>
-                                {' · '}
-                                Pendiente: <span className="font-medium text-amber-700">{formatCurrency(pendingAmount)}</span>
-                            </span>
-                        </p>
-
-                        <div className="overflow-x-auto">
-                            <table className="min-w-full divide-y divide-slate-200 text-sm">
-                                <thead className="text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                    <tr>
-                                        <th className="py-2 pr-4">Vencimiento</th>
-                                        <th className="py-2 pr-4 text-right">Importe</th>
-                                        <th className="py-2 pr-4">Estado</th>
-                                        <th className="py-2 pr-4">Fecha de cobro</th>
-                                        <th className="py-2 pr-4">Forma de pago</th>
-                                        <th className="py-2"></th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100">
-                                    {invoice.payments.map((payment) => (
-                                        <Fragment key={payment.id}>
-                                            <tr>
-                                                <td className="py-2 pr-4 text-slate-700">{formatDate(payment.dueDate)}</td>
-                                                <td className="py-2 pr-4 text-right text-slate-900">
-                                                    {formatCurrency(payment.amount)}
-                                                </td>
-                                                <td className="py-2 pr-4">
-                                                    {payment.paid ? (
-                                                        <span className="font-medium text-green-700">Cobrado</span>
-                                                    ) : (
-                                                        <span className="font-medium text-amber-700">Pendiente</span>
-                                                    )}
-                                                </td>
-                                                <td className="py-2 pr-4 text-slate-600">
-                                                    {formatDate(payment.paymentDate) || '—'}
-                                                </td>
-                                                <td className="py-2 pr-4 text-slate-600">
-                                                    {PAYMENT_OPTION_LABELS[payment.method] ?? '—'}
-                                                </td>
-                                                <td className="py-2 text-right">
-                                                    {canManagePayments && !payment.paid && invoice.status === 'PENDING' && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => openCollect(payment)}
-                                                            className="font-medium text-blue-600 hover:underline"
-                                                        >
-                                                            Registrar cobro
-                                                        </button>
-                                                    )}
-                                                    {canManagePayments && payment.paid && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => openUndo(payment)}
-                                                            className="font-medium text-red-600 hover:underline"
-                                                        >
-                                                            Deshacer
-                                                        </button>
-                                                    )}
-                                                </td>
-                                            </tr>
-
-                                            {paymentAction?.paymentId === payment.id && (
-                                                <tr>
-                                                    <td colSpan={6} className="pb-4">
-                                                        <form
-                                                            onSubmit={handlePaymentSubmit}
-                                                            className="space-y-3 rounded-md border border-slate-200 bg-slate-50 p-4"
-                                                        >
-                                                            {paymentAction.type === 'collect' ? (
-                                                                <>
-                                                                    <p className="text-xs text-slate-500">
-                                                                        Si cobras menos que el importe del vencimiento, es una
-                                                                        entrega a cuenta: el resto queda pendiente con el mismo vencimiento.
-                                                                    </p>
-                                                                    <div className="grid gap-3 sm:grid-cols-3">
-                                                                        <div>
-                                                                            <label htmlFor="payAmount" className="block text-xs font-medium text-slate-600">
-                                                                                Importe cobrado (€)
-                                                                            </label>
-                                                                            <input
-                                                                                id="payAmount"
-                                                                                type="number"
-                                                                                step="0.01"
-                                                                                min="0.01"
-                                                                                max={payment.amount}
-                                                                                value={paymentForm.amount}
-                                                                                onChange={(e) => setPaymentForm({ ...paymentForm, amount: e.target.value })}
-                                                                                className={inputClass}
-                                                                            />
-                                                                        </div>
-                                                                        <div>
-                                                                            <label htmlFor="payDate" className="block text-xs font-medium text-slate-600">
-                                                                                Fecha de cobro
-                                                                            </label>
-                                                                            <input
-                                                                                id="payDate"
-                                                                                type="date"
-                                                                                max={todayISO()}
-                                                                                value={paymentForm.paymentDate}
-                                                                                onChange={(e) => setPaymentForm({ ...paymentForm, paymentDate: e.target.value })}
-                                                                                className={inputClass}
-                                                                            />
-                                                                        </div>
-                                                                        <div>
-                                                                            <label htmlFor="payMethod" className="block text-xs font-medium text-slate-600">
-                                                                                Forma de pago
-                                                                            </label>
-                                                                            <select
-                                                                                id="payMethod"
-                                                                                value={paymentForm.method}
-                                                                                onChange={(e) => setPaymentForm({ ...paymentForm, method: e.target.value })}
-                                                                                className={inputClass}
-                                                                            >
-                                                                                <option value="">Selecciona...</option>
-                                                                                {PAYMENT_OPTIONS.map((option) => (
-                                                                                    <option key={option.value} value={option.value}>
-                                                                                        {option.label}
-                                                                                    </option>
-                                                                                ))}
-                                                                            </select>
-                                                                        </div>
-                                                                    </div>
-                                                                </>
-                                                            ) : (
-                                                                <div>
-                                                                    <label htmlFor="undoReason" className="block text-xs font-medium text-slate-600">
-                                                                        Motivo para deshacer el cobro (obligatorio)
-                                                                    </label>
-                                                                    <input
-                                                                        id="undoReason"
-                                                                        value={paymentForm.reason}
-                                                                        onChange={(e) => setPaymentForm({ ...paymentForm, reason: e.target.value })}
-                                                                        maxLength={500}
-                                                                        placeholder="Ej.: se registró en la factura equivocada"
-                                                                        className={inputClass}
-                                                                    />
-                                                                </div>
-                                                            )}
-
-                                                            {paymentError && (
-                                                                <p role="alert" className="text-sm font-medium text-red-700">{paymentError}</p>
-                                                            )}
-
-                                                            <div className="flex gap-3">
-                                                                <button type="submit" disabled={savingPayment} className={buttonPrimary}>
-                                                                    {savingPayment
-                                                                        ? 'Guardando...'
-                                                                        : paymentAction.type === 'collect' ? 'Registrar cobro' : 'Deshacer cobro'}
-                                                                </button>
-                                                                <button type="button" onClick={closePaymentAction} className={buttonSecondary}>
-                                                                    Cancelar
-                                                                </button>
-                                                            </div>
-                                                        </form>
-                                                    </td>
-                                                </tr>
-                                            )}
-                                        </Fragment>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    </>
-                )}
-            </section>
+            <InvoicePaymentsCard
+                payments={invoice.payments}
+                status={invoice.status}
+                mode="sales"
+                onCollect={handleCollect}
+                onUndo={handleUndo}
+                emptyText={
+                    isRectification
+                        ? 'Una factura rectificativa no genera vencimientos.'
+                        : 'Los vencimientos se crean al emitir la factura.'
+                }
+                headerExtra={
+                    <Link
+                        to={`/reports?tab=payments&invoiceId=${invoice.id}`}
+                        className="font-medium text-blue-600 hover:underline"
+                    >
+                        Listado y exportación de pagos
+                    </Link>
+                }
+            />
 
             {paymentHistory.length > 0 && (
                 <section className={cardClass}>

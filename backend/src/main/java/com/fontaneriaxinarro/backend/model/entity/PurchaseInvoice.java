@@ -9,12 +9,16 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
-@Table(name = "purchase_invoices")
+// El número de factura lo pone el proveedor: dos proveedores distintos pueden repetirlo,
+// pero un mismo proveedor no.
+@Table(name = "purchase_invoices",
+        uniqueConstraints = @UniqueConstraint(columnNames = { "supplier_id", "number" }))
 @Getter
 @Setter
 @NoArgsConstructor

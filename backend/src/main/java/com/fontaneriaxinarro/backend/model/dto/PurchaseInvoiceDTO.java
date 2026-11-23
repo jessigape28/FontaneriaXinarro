@@ -21,6 +21,7 @@ public record PurchaseInvoiceDTO(
     String notes,
     Long supplierId,
     String supplierName,
+    List<InvoiceLineDTO> lines,
     List<InvoicePaymentDTO> payments,
     Long createdById,
     String createdByUsername

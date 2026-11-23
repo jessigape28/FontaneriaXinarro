@@ -27,7 +27,8 @@ public abstract class Invoice {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(unique = true)
+    // La unicidad no se declara aquí porque es distinta en cada tipo de factura: en las de venta el
+    // número es único (lo asignamos nosotros, correlativo); en las de compra solo es único por proveedor.
     private String number;
 
     @Column(name = "created_at", nullable = false)
@@ -61,9 +62,5 @@ public abstract class Invoice {
 
     @Column(columnDefinition = "TEXT")
     private String notes;
-
-    // Descripción, a menudo larga, del trabajo realizado. Sale impresa en la factura.
-    @Column(name = "work_description", columnDefinition = "TEXT")
-    private String workDescription;
 
 }

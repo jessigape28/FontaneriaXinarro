@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.fontaneriaxinarro.backend.model.dto.CreatePurchaseInvoiceRequestDTO;
 import com.fontaneriaxinarro.backend.model.dto.PurchaseInvoiceDTO;
 import com.fontaneriaxinarro.backend.model.dto.PurchaseInvoiceSummaryDTO;
+import com.fontaneriaxinarro.backend.model.dto.RegisterPaymentRequestDTO;
 import com.fontaneriaxinarro.backend.service.PurchaseInvoiceService;
 
 @RestController
@@ -42,6 +44,23 @@ public class PurchaseInvoiceController {
         PurchaseInvoiceDTO createdPurchaseInvoice = purchaseInvoiceService.createPurchaseInvoice(request);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(createdPurchaseInvoice);
+    }
+
+    @PutMapping("/{id}")
+    public PurchaseInvoiceDTO updatePurchaseInvoice(@PathVariable Long id,
+            @RequestBody CreatePurchaseInvoiceRequestDTO request) {
+        return purchaseInvoiceService.update(id, request);
+    }
+
+    @PostMapping("/{id}/payments/{paymentId}/pay")
+    public PurchaseInvoiceDTO registerPayment(@PathVariable Long id, @PathVariable Long paymentId,
+            @RequestBody RegisterPaymentRequestDTO request) {
+        return purchaseInvoiceService.registerPayment(id, paymentId, request);
+    }
+
+    @PostMapping("/{id}/payments/{paymentId}/undo")
+    public PurchaseInvoiceDTO undoPayment(@PathVariable Long id, @PathVariable Long paymentId) {
+        return purchaseInvoiceService.undoPayment(id, paymentId);
     }
 
     @DeleteMapping("/{id}")
