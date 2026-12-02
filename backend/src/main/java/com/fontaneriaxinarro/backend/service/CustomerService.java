@@ -17,6 +17,7 @@ import com.fontaneriaxinarro.backend.repository.ICustomerRepository;
 import com.fontaneriaxinarro.backend.repository.IPropertyAdministratorRepository;
 import com.fontaneriaxinarro.backend.repository.ISalesInvoiceRepository;
 import com.fontaneriaxinarro.backend.security.CurrentUserProvider;
+import com.fontaneriaxinarro.backend.util.TaxIdValidator;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -50,15 +51,16 @@ public class CustomerService {
     }
 
     public CustomerDTO createCustomer(CustomerDTO customerDTO) {
+        String dniCif = validTaxId(customerDTO.dniCif());
 
-        if (customerRepository.findByDniCif(customerDTO.dniCif()).isPresent()) {
-            throw new IllegalArgumentException("Ya existe un cliente con el DNI/CIF " + customerDTO.dniCif());
+        if (customerRepository.findByDniCif(dniCif).isPresent()) {
+            throw new IllegalArgumentException("Ya existe un cliente con el DNI/CIF " + dniCif);
         }
 
         Customer customer = new Customer();
         customer.setName(customerDTO.name());
         customer.setSurname(customerDTO.surname());
-        customer.setDniCif(customerDTO.dniCif());
+        customer.setDniCif(dniCif);
         customer.setEmail(customerDTO.email());
         customer.setPhone(customerDTO.phone());
         customer.setType(customerDTO.type());
@@ -112,15 +114,17 @@ public class CustomerService {
         Customer customer = customerRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Customer not found: " + id));
 
-        customerRepository.findByDniCif(customerDTO.dniCif())
+        String dniCif = validTaxId(customerDTO.dniCif());
+
+        customerRepository.findByDniCif(dniCif)
                 .filter(other -> !other.getId().equals(id))
                 .ifPresent(other -> {
-                    throw new IllegalArgumentException("Ya existe un cliente con el DNI/CIF " + customerDTO.dniCif());
+                    throw new IllegalArgumentException("Ya existe un cliente con el DNI/CIF " + dniCif);
                 });
 
         customer.setName(customerDTO.name());
         customer.setSurname(customerDTO.surname());
-        customer.setDniCif(customerDTO.dniCif());
+        customer.setDniCif(dniCif);
         customer.setEmail(customerDTO.email());
         customer.setPhone(customerDTO.phone());
         customer.setType(customerDTO.type());
@@ -142,6 +146,16 @@ public class CustomerService {
         syncAddresses(customer, customerDTO.addresses());
 
         return convertToDTO(customerRepository.save(customer));
+    }
+
+    // Devuelve el DNI, NIE o CIF normalizado (mayúsculas, sin espacios ni guiones) o lanza error si no es válido.
+    private String validTaxId(String value) {
+        if (!TaxIdValidator.isValid(value)) {
+            throw new IllegalArgumentException(
+                    "El DNI/NIE/CIF no es válido. Revisa el número y la letra o dígito de control");
+        }
+
+        return TaxIdValidator.normalize(value);
     }
 
     private CustomerDTO convertToDTO(Customer customer) {

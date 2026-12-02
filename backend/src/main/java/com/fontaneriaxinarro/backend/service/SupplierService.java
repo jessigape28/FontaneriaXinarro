@@ -11,6 +11,7 @@ import com.fontaneriaxinarro.backend.model.entity.Supplier;
 import com.fontaneriaxinarro.backend.repository.IPurchaseInvoiceRepository;
 import com.fontaneriaxinarro.backend.repository.ISupplierRepository;
 import com.fontaneriaxinarro.backend.security.CurrentUserProvider;
+import com.fontaneriaxinarro.backend.util.TaxIdValidator;
 
 @Service
 public class SupplierService {
@@ -40,14 +41,16 @@ public class SupplierService {
     }
 
     public SupplierDTO createSupplier(SupplierDTO supplierDTO) {
-        supplierRepository.findByCif(supplierDTO.cif())
+        String cif = validTaxId(supplierDTO.cif());
+
+        supplierRepository.findByCif(cif)
                 .ifPresent(other -> {
-                    throw new IllegalArgumentException("Ya existe un proveedor con el CIF " + supplierDTO.cif());
+                    throw new IllegalArgumentException("Ya existe un proveedor con el CIF " + cif);
                 });
 
         Supplier supplier = new Supplier();
         supplier.setName(supplierDTO.name());
-        supplier.setCif(supplierDTO.cif());
+        supplier.setCif(cif);
         supplier.setAddress(supplierDTO.address());
         supplier.setPostalCode(supplierDTO.postalCode());
         supplier.setProvince(supplierDTO.province());
@@ -78,20 +81,32 @@ public class SupplierService {
         Supplier supplier = supplierRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Supplier not found " + id));
 
-        supplierRepository.findByCif(supplierDTO.cif())
+        String cif = validTaxId(supplierDTO.cif());
+
+        supplierRepository.findByCif(cif)
                 .filter(other -> !other.getId().equals(id))
                 .ifPresent(other -> {
-                    throw new IllegalArgumentException("Ya existe un proveedor con el CIF " + supplierDTO.cif());
+                    throw new IllegalArgumentException("Ya existe un proveedor con el CIF " + cif);
                 });
 
         supplier.setName(supplierDTO.name());
-        supplier.setCif(supplierDTO.cif());
+        supplier.setCif(cif);
         supplier.setAddress(supplierDTO.address());
         supplier.setPostalCode(supplierDTO.postalCode());
         supplier.setProvince(supplierDTO.province());
         supplier.setPaymentOption(supplierDTO.paymentOption());
 
         return convertToDTO(supplierRepository.save(supplier));
+    }
+
+    // Devuelve el CIF/NIF normalizado (mayúsculas, sin espacios ni guiones) o lanza error si no es válido.
+    private String validTaxId(String value) {
+        if (!TaxIdValidator.isValid(value)) {
+            throw new IllegalArgumentException(
+                    "El CIF/NIF no es válido. Revisa el número y la letra o dígito de control");
+        }
+
+        return TaxIdValidator.normalize(value);
     }
 
     private SupplierDTO convertToDTO(Supplier supplier) {

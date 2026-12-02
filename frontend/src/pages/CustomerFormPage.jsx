@@ -7,6 +7,7 @@ import { getCustomer } from '../api/customers';
 import Field from '../components/Field';
 import { alertClass, buttonPrimary, buttonSecondary, cardClass, inputClass } from '../components/uiClasses';
 import { toNull } from '../utils/text';
+import { TAX_ID_ERROR, isValidTaxId, normalizeTaxId } from '../utils/taxId';
 
 const emptyAddress = { alias: '', street: '', town: '', postalCode: '', province: '' };
 
@@ -56,6 +57,7 @@ export default function CustomerFormPage() {
     const [form, setForm] = useState(initialForm);
     const [administrators, setAdministrators] = useState([]);
     const [error, setError] = useState(null);
+    const [taxIdError, setTaxIdError] = useState(null);
     const [saving, setSaving] = useState(false);
     const [loading, setLoading] = useState(isEditing);
 
@@ -102,12 +104,18 @@ export default function CustomerFormPage() {
     const handleSubmit = async (event) => {
         event.preventDefault();
         setError(null);
+
+        if (!isValidTaxId(form.dniCif)) {
+            setTaxIdError(TAX_ID_ERROR);
+            return;
+        }
+
         setSaving(true);
 
         const payload = {
             name: form.name.trim(),
             surname: toNull(form.surname),
-            dniCif: form.dniCif.trim().toUpperCase(),
+            dniCif: normalizeTaxId(form.dniCif),
             email: toNull(form.email),
             phone: toNull(form.phone),
             type: form.type,
@@ -160,8 +168,26 @@ return (
                     <input id="surname" name="surname" value={form.surname} onChange={handleChange} className={inputClass} />
                 </Field>
 
-                <Field label="DNI / CIF" htmlFor="dniCif">
-                    <input id="dniCif" name="dniCif" value={form.dniCif} onChange={handleChange} required className={inputClass} />
+                <Field label="DNI / NIE / CIF" htmlFor="dniCif" error={taxIdError}>
+                    <input
+                        id="dniCif"
+                        name="dniCif"
+                        value={form.dniCif}
+                        onChange={(e) => {
+                            handleChange(e);
+                            setTaxIdError(null);
+                        }}
+                        onBlur={() => {
+                            // Al salir del campo se deja en el formato canónico y se avisa si no es válido.
+                            if (!form.dniCif.trim()) return;
+                            setForm((prev) => ({ ...prev, dniCif: normalizeTaxId(prev.dniCif) }));
+                            setTaxIdError(isValidTaxId(form.dniCif) ? null : TAX_ID_ERROR);
+                        }}
+                        required
+                        aria-invalid={taxIdError ? 'true' : undefined}
+                        aria-describedby={taxIdError ? 'dniCif-error' : undefined}
+                        className={inputClass}
+                    />
                 </Field>
 
                 <Field label="Tipo de cliente" htmlFor="type">

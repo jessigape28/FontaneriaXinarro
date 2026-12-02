@@ -6,6 +6,7 @@ import Field from "../components/Field";
 import { alertClass, buttonPrimary, buttonSecondary, cardClass, inputClass } from "../components/uiClasses";
 import { formatProvince, PAYMENT_OPTIONS, PROVINCES } from "../constants/enums";
 import { toNull } from "../utils/text";
+import { TAX_ID_ERROR, isValidTaxId, normalizeTaxId } from "../utils/taxId";
 
 const initialForm = {
     name: '',
@@ -35,6 +36,7 @@ export default function SupplierFormPage() {
 
     const [form, setForm] = useState(initialForm);
     const [error, setError] = useState(null);
+    const [taxIdError, setTaxIdError] = useState(null);
     const [saving, setSaving] = useState(false);
     const [loading, setLoading] = useState(isEditing);
 
@@ -58,11 +60,17 @@ export default function SupplierFormPage() {
     const handleSubmit = async (event) => {
         event.preventDefault();
         setError(null);
+
+        if (!isValidTaxId(form.cif)) {
+            setTaxIdError(TAX_ID_ERROR);
+            return;
+        }
+
         setSaving(true);
 
         const payload = {
             name: form.name.trim(),
-            cif: form.cif.trim().toUpperCase(),
+            cif: normalizeTaxId(form.cif),
             address: toNull(form.address),
             postalCode: toNull(form.postalCode),
             province: form.province || null,
@@ -99,8 +107,26 @@ export default function SupplierFormPage() {
                     <Field label="Nombre / Razón social" htmlFor="name">
                         <input id="name" name="name" value={form.name} onChange={handleChange} required className={inputClass}></input>
                     </Field>
-                    <Field label="CIF" htmlFor="cif">
-                        <input id="cif" name="cif" value={form.cif} onChange={handleChange} required className={inputClass}></input>
+                    <Field label="CIF / NIF" htmlFor="cif" error={taxIdError}>
+                        <input
+                            id="cif"
+                            name="cif"
+                            value={form.cif}
+                            onChange={(e) => {
+                                handleChange(e);
+                                setTaxIdError(null);
+                            }}
+                            onBlur={() => {
+                                // Al salir del campo se deja en el formato canónico y se avisa si no es válido.
+                                if (!form.cif.trim()) return;
+                                setForm((prev) => ({ ...prev, cif: normalizeTaxId(prev.cif) }));
+                                setTaxIdError(isValidTaxId(form.cif) ? null : TAX_ID_ERROR);
+                            }}
+                            required
+                            aria-invalid={taxIdError ? 'true' : undefined}
+                            aria-describedby={taxIdError ? 'cif-error' : undefined}
+                            className={inputClass}
+                        />
                     </Field>
                     <Field label="Dirección" htmlFor="address">
                         <input id="address" name="address" value={form.address} onChange={handleChange} className={inputClass}></input>
