@@ -1,1 +1,99 @@
 @import "tailwindcss";
+
+/* El modo oscuro se activa con la clase "dark" en <html> (la pone themeStore), no solo con el ajuste del sistema. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Paleta de marca. En toda la aplicación el "azul" de Tailwind (blue-*) se usa como color principal, así que
+ * se redefine aquí como índigo: cambiar la marca es tocar estas diez líneas, no cada pantalla.
+ */
+@theme {
+  --color-blue-50: #eef2ff;
+  --color-blue-100: #e0e7ff;
+  --color-blue-200: #c7d2fe;
+  --color-blue-300: #a5b4fc;
+  --color-blue-400: #818cf8;
+  --color-blue-500: #6366f1;
+  --color-blue-600: #4f46e5;
+  --color-blue-700: #4338ca;
+  --color-blue-800: #3730a3;
+  --color-blue-900: #312e81;
+}
+
+:root {
+  --app-bg: #f1f4fb;
+  --surface: #ffffff;
+  --sidebar-from: #111633;
+  --sidebar-to: #1d1b4b;
+}
+
+body {
+  background-color: var(--app-bg);
+}
+
+/*
+ * Modo oscuro. Los componentes usan la escala "slate" para fondos, bordes y texto, y los tonos suaves de
+ * rojo, ámbar y verde para avisos; al redefinir esas variables aquí, todas las pantallas cambian de golpe
+ * sin tener que añadir una variante dark a cada clase. "text-white" no se toca, así que los botones con
+ * texto blanco siguen igual.
+ */
+.dark {
+  color-scheme: dark;
+
+  --app-bg: #0d1021;
+  --surface: #161a30;
+  --sidebar-from: #0a0d1f;
+  --sidebar-to: #14123a;
+
+  --color-slate-50: #1b2038;
+  --color-slate-100: #222844;
+  --color-slate-200: #2c3354;
+  --color-slate-300: #3a4268;
+  --color-slate-400: #7b84a8;
+  --color-slate-500: #98a1c2;
+  --color-slate-600: #b3bad6;
+  --color-slate-700: #ccd2e8;
+  --color-slate-800: #e1e4f3;
+  --color-slate-900: #f1f3fb;
+
+  --color-blue-50: rgb(99 102 241 / 0.16);
+  --color-blue-100: rgb(99 102 241 / 0.24);
+  --color-blue-200: rgb(129 140 248 / 0.38);
+
+  --color-red-50: rgb(239 68 68 / 0.14);
+  --color-red-200: rgb(239 68 68 / 0.38);
+  --color-red-600: #f87171;
+  --color-red-700: #fca5a5;
+  --color-red-800: #fecaca;
+
+  --color-amber-50: rgb(245 158 11 / 0.14);
+  --color-amber-200: rgb(245 158 11 / 0.38);
+  --color-amber-300: rgb(245 158 11 / 0.5);
+  --color-amber-700: #fcd34d;
+  --color-amber-900: #fde68a;
+
+  --color-green-50: rgb(34 197 94 / 0.14);
+  --color-green-200: rgb(34 197 94 / 0.38);
+  --color-green-700: #86efac;
+}
+
+/* "bg-white" se usa para tarjetas y tablas: en oscuro pasa a la superficie, sin tocar "text-white". */
+.dark .bg-white {
+  background-color: var(--surface);
+}
+
+/* Enlaces y textos de marca: más claros sobre fondo oscuro. Los fondos bg-blue-600 (botones) no se tocan. */
+.dark .text-blue-600 {
+  color: #818cf8;
+}
+
+.dark .text-blue-700 {
+  color: #a5b4fc;
+}
+
+/* Los desplegables nativos y los campos de fecha siguen el tema. */
+.dark input,
+.dark select,
+.dark textarea {
+  color-scheme: dark;
+}

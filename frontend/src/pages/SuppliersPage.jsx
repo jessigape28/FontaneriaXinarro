@@ -2,7 +2,12 @@ import { useEffect, useState } from "react";
 import { useSupplierStore } from "../store/supplierStore";
 import { normalize } from "../utils/text";
 import { Link } from "react-router-dom";
-import { alertClass } from "../components/uiClasses";
+import { alertClass, buttonPrimary, tableCardClass, tableHeadClass } from "../components/uiClasses";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import ClickableRow from "../components/ClickableRow";
+import PageHeader from "../components/PageHeader";
+import { IconButton, IconLink } from "../components/RowActions";
+import SearchInput from "../components/SearchInput";
 import { formatProvince, PAYMENT_OPTION_LABELS } from "../constants/enums";
 
 export default function SuppliersPage() {
@@ -46,23 +51,17 @@ export default function SuppliersPage() {
 
     return (
         <section>
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-                <h2 className="text-2xl font-semibold">Proveedores</h2>
-                <Link
-                    to="/suppliers/new"
-                    className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700"
-                >
-                    Nuevo proveedor
+            <PageHeader
+            title="Proveedores"
+            subtitle="Los proveedores que te emiten facturas de compra."
+            action={
+                <Link to="/suppliers/new" className={buttonPrimary}>
+                    <Plus size={18} aria-hidden="true" /> Nuevo proveedor
                 </Link>
-            </div>
+            }
+        />
 
-            <input
-                type="search"
-                placeholder="Buscar por nombre o CIF"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="mb-4 w-full max-w-md rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
-            />
+            <SearchInput value={search} onChange={setSearch} placeholder="Buscar por nombre o CIF" />
 
             {loading && <p className="text-slate-500">Cargando...</p>}
             {error && <p role="alert" className={alertClass}>{error}</p>}
@@ -77,20 +76,20 @@ export default function SuppliersPage() {
             )}
 
             {filtered.length > 0 && (
-                <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+                <div className={tableCardClass}>
                     <table className="min-w-full divide-y divide-slate-200 text-sm">
-                        <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        <thead className={tableHeadClass}>
                             <tr>
                                 <th className="px-4 py-3">Proveedor</th>
                                 <th className="px-4 py-3">Dirección</th>
                                 <th className="px-4 py-3">Forma de pago</th>
-                                <th className="px-4 py-3">Creado por</th>
+                                <th className="hidden px-4 py-3 xl:table-cell">Creado por</th>
                                 <th className="px-4 py-3">Acciones</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                             {filtered.map((supplier) => (
-                                <tr key={supplier.id} className="hover:bg-slate-50">
+                                <ClickableRow key={supplier.id} to={`/suppliers/${supplier.id}/edit`}>
                                     <td className="px-4 py-3 align-top">
                                         <div className="font-medium text-slate-900">
                                             {supplier.name}
@@ -112,27 +111,16 @@ export default function SuppliersPage() {
                                     <td className="px-4 py-3 align-top text-slate-600">
                                         {PAYMENT_OPTION_LABELS[supplier.paymentOption]}
                                     </td>
-                                    <td className="px-4 py-3 align-top text-slate-500">
+                                    <td className="hidden xl:table-cell px-4 py-3 align-top text-slate-500">
                                         {supplier.createdByUsername}
                                     </td>
                                     <td className="px-4 py-3 align-top">
-                                    <div className="flex gap-3">
-                                        <Link
-                                            to={`/suppliers/${supplier.id}/edit`}
-                                            className="font-medium text-blue-600 hover:underline"
-                                        >
-                                            Editar
-                                        </Link>
-                                        <button
-                                            type="button"
-                                            onClick={() => handleDelete(supplier)}
-                                            className="font-medium text-red-600 hover:underline"
-                                        >
-                                            Borrar
-                                        </button>
+                                    <div className="flex items-center gap-1">
+                                        <IconLink icon={Pencil} label="Editar" tone="primary" to={`/suppliers/${supplier.id}/edit`} />
+                                        <IconButton icon={Trash2} label="Borrar" tone="danger" onClick={() => handleDelete(supplier)} />
                                     </div>
                                 </td>
-                                </tr>
+                                </ClickableRow>
                             ))}
 
                         </tbody>

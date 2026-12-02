@@ -1,17 +1,24 @@
 export const inputClass =
-    'w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200';
+    'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200';
 
 export const cardClass =
-    'rounded-lg border border-slate-200 bg-white p-6 shadow-sm';
+    'rounded-xl border border-slate-200 bg-white p-6 shadow-sm';
+
+// Tabla dentro de una tarjeta: borde redondeado y desplazamiento horizontal en pantallas estrechas.
+export const tableCardClass =
+    'overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm';
+
+export const tableHeadClass =
+    'bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500';
 
 export const buttonPrimary =
-    'rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60';
+    'inline-flex items-center justify-center gap-2 rounded-lg bg-[linear-gradient(135deg,#4f46e5,#7c3aed)] px-4 py-2 text-sm font-semibold text-white shadow-md shadow-indigo-500/25 transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-60';
 
 export const buttonSecondary =
-    'rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50';
+    'inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-200 disabled:cursor-not-allowed disabled:opacity-60';
 
 export const alertClass =
-    'rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700';
+    'rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700';
 
 
 export const TYPE_STYLES = {

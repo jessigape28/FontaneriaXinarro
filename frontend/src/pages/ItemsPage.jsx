@@ -3,7 +3,12 @@ import { useItemStore } from "../store/itemStore";
 import { normalize } from "../utils/text";
 import { Link } from "react-router-dom";
 import { formatCurrency } from "../utils/format";
-import { alertClass } from "../components/uiClasses";
+import { alertClass, buttonPrimary, tableCardClass, tableHeadClass } from "../components/uiClasses";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import ClickableRow from "../components/ClickableRow";
+import PageHeader from "../components/PageHeader";
+import { IconButton, IconLink } from "../components/RowActions";
+import SearchInput from "../components/SearchInput";
 
 
 
@@ -50,23 +55,17 @@ export default function ItemsPage() {
 
     return (
         <section>
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-            <h2 className="text-2xl font-semibold">Artículos</h2>
-            <Link
-                to="/items/new"
-                className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700"
-            >
-                Nuevo artículo
-            </Link>
-        </div>
-
-        <input
-            type="search"
-            placeholder="Buscar por nombre, marca, modelo o precio"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="mb-4 w-full max-w-md rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+            <PageHeader
+            title="Artículos"
+            subtitle="El catálogo de artículos y servicios con su precio."
+            action={
+                <Link to="/items/new" className={buttonPrimary}>
+                    <Plus size={18} aria-hidden="true" /> Nuevo artículo
+                </Link>
+            }
         />
+
+        <SearchInput value={search} onChange={setSearch} placeholder="Buscar por nombre, marca, modelo o precio" />
 
         {loading && <p className="text-slate-500">Cargando...</p>}
         {error && <p role="alert" className={alertClass}>{error}</p>}
@@ -80,9 +79,9 @@ export default function ItemsPage() {
             </p>
         )}
             {filtered.length > 0 && (
-                        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+                        <div className={tableCardClass}>
                             <table className="min-w-full divide-y divide-slate-200 text-sm">
-                                <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                <thead className={tableHeadClass}>
                                     <tr>
                                         <th className="px-4 py-3">Artículo</th>
                                         <th className="px-4 py-3">Marca</th>
@@ -93,7 +92,7 @@ export default function ItemsPage() {
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
                                     {filtered.map((item) => (
-                                        <tr key={item.id} className="hover:bg-slate-50">
+                                        <ClickableRow key={item.id} to={`/items/${item.id}/edit`}>
                                             <td className="px-4 py-3 font-medium text-slate-900">{item.name}</td>
             
                                             <td className="px-4 py-3 text-slate-600">
@@ -109,23 +108,12 @@ export default function ItemsPage() {
                                             </td>
             
                                             <td className="px-4 py-3">
-                                                <div className="flex gap-3">
-                                                    <Link
-                                                        to= {`/items/${item.id}/edit`}
-                                                        className="font-medium text-blue-600"
-                                                    >
-                                                        Editar    
-                                                    </Link>
-                                                    <button
-                                                        type="button"
-                                                        onClick={()=> handleDelete(item)}
-                                                        className="font-medium text-red-600 hover:underline"
-                                                    >
-                                                        Borrar    
-                                                    </button>        
+                                                <div className="flex items-center gap-1">
+                                                    <IconLink icon={Pencil} label="Editar" tone="primary" to={`/items/${item.id}/edit`} />
+                                                    <IconButton icon={Trash2} label="Borrar" tone="danger" onClick={() => handleDelete(item)} />        
                                                 </div>
                                             </td>
-                                        </tr>
+                                        </ClickableRow>
                                     ))}
                                 </tbody>
                             </table>

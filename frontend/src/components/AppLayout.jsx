@@ -1,58 +1,95 @@
-import { NavLink, Outlet } from 'react-router-dom';
-import api from '../api/api';
-import { useAuthStore } from '../store/authStore';
+import { useEffect, useState } from 'react';
+import { Link, Outlet, useLocation } from 'react-router-dom';
+import { ChevronRight, Menu, Plus } from 'lucide-react';
+import { useDashboardStore } from '../store/dashboardStore';
+import { getCrumbs } from './navigation';
+import Sidebar from './Sidebar';
+import { ThemeQuickToggle } from './ThemeControls';
+import UserMenu from './UserMenu';
+import { buttonPrimary } from './uiClasses';
 
-const navLinkClass = ({ isActive }) => 
-    `rounded-md px-3 py-2 text-sm font-medium transition-colors 
-        ${ isActive ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }`
-
+/**
+ * Estructura de la aplicación: menú lateral, barra superior (migas de pan, acción rápida, tema y usuario)
+ * y el contenido de cada pantalla. En pantallas pequeñas el menú se recoge detrás de un botón.
+ */
 export default function AppLayout() {
-    const user = useAuthStore((state) => state.user);
-    const clearUser = useAuthStore((state) => state.clearUser);
+    const [menuOpen, setMenuOpen] = useState(false);
+    const { pathname } = useLocation();
+    const fetchSummary = useDashboardStore((state) => state.fetchSummary);
 
-    const handleLogout = () => {
-    api.post('/auth/logout').finally(() => clearUser());
-    }
+    // Los contadores del menú se refrescan al cambiar de pantalla, para que reflejen lo último que se hizo.
+    useEffect(() => {
+        fetchSummary();
+    }, [fetchSummary, pathname]);
+
+    // Con el menú abierto en pantalla pequeña, Escape lo cierra.
+    useEffect(() => {
+        if (!menuOpen) return undefined;
+
+        const onKeyDown = (event) => {
+            if (event.key === 'Escape') setMenuOpen(false);
+        };
+
+        document.addEventListener('keydown', onKeyDown);
+
+        return () => document.removeEventListener('keydown', onKeyDown);
+    }, [menuOpen]);
+
+    const crumbs = getCrumbs(pathname);
 
     return (
-        <div className="min-h-screen bg-slate-50 text-slate-900">
-            <header className="border-b border-slate-200 bg-white">
-                <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3">
-                    <div className="flex items-center gap-6">
-                        <span className="text-lg font-semibold text-blue-700">
-                            Fontanería Xinarro
-                        </span>
-                        <nav className="flex gap-1">
-                            <NavLink to="/" end className={navLinkClass}>Inicio</NavLink>
-                            <NavLink to="/customers" className={navLinkClass}>Clientes</NavLink>
-                            <NavLink to="/items" className={navLinkClass}>Artículos</NavLink>
-                            <NavLink to="/suppliers" className={navLinkClass}>Proveedores</NavLink>
-                            <NavLink to="/property-administrators" className={navLinkClass}>Administradores</NavLink>
-                            <NavLink to="/sales-invoices" className={navLinkClass}>Ventas</NavLink>
-                            <NavLink to="/purchase-invoices" className={navLinkClass}>Compras</NavLink>
-                            <NavLink to="/reports" className={navLinkClass}>Listados</NavLink>
-                        </nav>
-                    </div>
+        <div className="min-h-screen text-slate-900">
+            <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
 
-                    <div className="flex items-center gap-3 text-sm">
-                        <span className="text-slate-600">
-                            {user.fullName}{' '}
-                            <span className="text-slate-400">({user.username})</span>
-                        </span>
-                        <button
-                            type="button"
-                            onClick={handleLogout}
-                            className="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100"
-                        >
-                            Cerrar sesión
-                        </button>
-                    </div>
-                </div>
-            </header>
+            <div className="lg:pl-64">
+                <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200 bg-[color-mix(in_srgb,var(--surface)_88%,transparent)] px-4 backdrop-blur lg:px-8">
+                    <button
+                        type="button"
+                        onClick={() => setMenuOpen(true)}
+                        aria-label="Abrir el menú"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 lg:hidden"
+                    >
+                        <Menu size={20} aria-hidden="true" />
+                    </button>
 
-            <main className="mx-auto max-w-7xl px-4 py-6">
-                <Outlet />
-            </main>
+                    <nav aria-label="Ruta de navegación" className="flex min-w-0 items-center gap-1.5 text-sm">
+                        <span className="hidden whitespace-nowrap font-semibold text-blue-600 xl:inline">Fontanería Xinarro</span>
+                        {crumbs.map((crumb, index) => (
+                            <span key={crumb.label} className="flex min-w-0 items-center gap-1.5">
+                                <ChevronRight
+                                    size={14}
+                                    aria-hidden="true"
+                                    // El primer separador va detrás de la marca, que solo se ve en pantallas anchas.
+                                    className={`hidden shrink-0 text-slate-400 ${index === 0 ? 'xl:block' : 'sm:block'}`}
+                                />
+                                {crumb.to ? (
+                                    <Link to={crumb.to} className="truncate text-slate-500 hover:text-slate-900">
+                                        {crumb.label}
+                                    </Link>
+                                ) : (
+                                    <span className="truncate font-semibold text-slate-900">{crumb.label}</span>
+                                )}
+                            </span>
+                        ))}
+                    </nav>
+
+                    <div className="ml-auto flex items-center gap-2 sm:gap-3">
+                        <Link to="/sales-invoices/new" className={`${buttonPrimary} whitespace-nowrap px-3 sm:px-4`}>
+                            <Plus size={18} aria-hidden="true" />
+                            <span className="hidden sm:inline">Nueva factura</span>
+                            <span className="sr-only sm:hidden">Nueva factura</span>
+                        </Link>
+                        <ThemeQuickToggle />
+                        <UserMenu />
+                    </div>
+                </header>
+
+                <main className="px-4 py-6 lg:px-8">
+                    <div className="mx-auto max-w-7xl">
+                        <Outlet />
+                    </div>
+                </main>
+            </div>
         </div>
-    )
+    );
 }

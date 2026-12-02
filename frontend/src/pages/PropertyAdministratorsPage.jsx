@@ -2,7 +2,12 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { usePropertyAdministratorStore } from "../store/propertyAdministratorStore";
 import { normalize } from "../utils/text";
-import { alertClass } from "../components/uiClasses";
+import { alertClass, buttonPrimary, tableCardClass, tableHeadClass } from "../components/uiClasses";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import ClickableRow from "../components/ClickableRow";
+import PageHeader from "../components/PageHeader";
+import { IconButton, IconLink } from "../components/RowActions";
+import SearchInput from "../components/SearchInput";
 
 export default function PropertyAdministratorsPage() {
 
@@ -46,23 +51,17 @@ export default function PropertyAdministratorsPage() {
 
     return (
         <section>
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-                <h2 className="text-2xl font-semibold">Administradores de fincas</h2>
-                <Link
-                    to="/property-administrators/new"
-                    className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700"
-                >
-                    Nuevo administrador
+            <PageHeader
+            title="Administradores de fincas"
+            subtitle="Las administraciones de fincas con las que trabajas."
+            action={
+                <Link to="/property-administrators/new" className={buttonPrimary}>
+                    <Plus size={18} aria-hidden="true" /> Nuevo administrador
                 </Link>
-            </div>
+            }
+        />
 
-            <input
-                type="search"
-                placeholder="Buscar por nombre, email o teléfono"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="mb-4 w-full max-w-md rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
-            />
+            <SearchInput value={search} onChange={setSearch} placeholder="Buscar por nombre, email o teléfono" />
 
             {loading && <p className="text-slate-500">Cargando...</p>}
             {error && <p role="alert" className={alertClass}>{error}</p>}
@@ -77,9 +76,9 @@ export default function PropertyAdministratorsPage() {
             )}
 
             {filtered.length > 0 && (
-                <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+                <div className={tableCardClass}>
                     <table className="min-w-full divide-y divide-slate-200 text-sm">
-                        <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        <thead className={tableHeadClass}>
                             <tr>
                                 <th className="px-4 py-3">Administrador</th>
                                 <th className="px-4 py-3">Contacto</th>
@@ -88,7 +87,7 @@ export default function PropertyAdministratorsPage() {
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                             {filtered.map((propertyAdministrator) => (
-                                <tr key={propertyAdministrator.id} className="hover:bg-slate-50">
+                                <ClickableRow key={propertyAdministrator.id} to={`/property-administrators/${propertyAdministrator.id}/edit`}>
                                     <td className="px-4 py-3 align-top font-medium text-slate-900">
                                         {propertyAdministrator.name}
                                     </td>
@@ -99,23 +98,12 @@ export default function PropertyAdministratorsPage() {
                                         </div>
                                     </td>
                                     <td className="px-4 py-3 align-top">
-                                        <div className="flex gap-3">
-                                            <Link
-                                                to={`/property-administrators/${propertyAdministrator.id}/edit`}
-                                                className="font-medium text-blue-600 hover:underline"
-                                            >
-                                                Editar
-                                            </Link>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDelete(propertyAdministrator)}
-                                                className="font-medium text-red-600 hover:underline"
-                                            >
-                                                Borrar
-                                            </button>
+                                        <div className="flex items-center gap-1">
+                                            <IconLink icon={Pencil} label="Editar" tone="primary" to={`/property-administrators/${propertyAdministrator.id}/edit`} />
+                                            <IconButton icon={Trash2} label="Borrar" tone="danger" onClick={() => handleDelete(propertyAdministrator)} />
                                         </div>
                                     </td>
-                                </tr>
+                                </ClickableRow>
                             ))}
                         </tbody>
                     </table>

@@ -3,7 +3,12 @@ import { Link } from "react-router-dom";
 import { useSalesInvoiceStore } from "../store/salesInvoiceStore";
 import { normalize } from "../utils/text";
 import { daysSince, formatCurrency, formatDate } from "../utils/format";
-import { alertClass, INVOICE_STATUS_STYLES, inputClass } from "../components/uiClasses";
+import { alertClass, INVOICE_STATUS_STYLES, inputClass, buttonPrimary, tableCardClass, tableHeadClass } from "../components/uiClasses";
+import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
+import ClickableRow from "../components/ClickableRow";
+import PageHeader from "../components/PageHeader";
+import { IconButton, IconLink } from "../components/RowActions";
+import SearchInput from "../components/SearchInput";
 import { INVOICE_STATUS_LABELS } from "../constants/enums";
 
 // Regla propia del negocio: un borrador no debería pasar de 15 días sin emitirse.
@@ -69,24 +74,18 @@ export default function SalesInvoicesPage() {
 
     return (
         <section>
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-                <h2 className="text-2xl font-semibold">Facturas de venta</h2>
-                <Link
-                    to="/sales-invoices/new"
-                    className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700"
-                >
-                    Nueva factura
-                </Link>
-            </div>
+            <PageHeader
+                title="Facturas de venta"
+                subtitle="Facturas emitidas y borradores. Haz clic en una fila para abrirla."
+                action={
+                    <Link to="/sales-invoices/new" className={buttonPrimary}>
+                        <Plus size={18} aria-hidden="true" /> Nueva factura
+                    </Link>
+                }
+            />
 
             <div className="mb-4 flex flex-wrap gap-3">
-                <input
-                    type="search"
-                    placeholder="Buscar por número o cliente"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className={`${inputClass} max-w-md`}
-                />
+                <SearchInput value={search} onChange={setSearch} placeholder="Buscar por número o cliente" className="max-w-md sm:w-80" />
                 <select
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value)}
@@ -114,15 +113,15 @@ export default function SalesInvoicesPage() {
             )}
 
             {filtered.length > 0 && (
-                <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+                <div className={tableCardClass}>
                     <table className="min-w-full divide-y divide-slate-200 text-sm">
-                        <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        <thead className={tableHeadClass}>
                             <tr>
                                 <th className="px-4 py-3">Factura</th>
                                 <th className="px-4 py-3">Cliente</th>
                                 <th className="px-4 py-3 text-right">Total</th>
                                 <th className="px-4 py-3">Estado</th>
-                                <th className="px-4 py-3">Creada por</th>
+                                <th className="hidden px-4 py-3 xl:table-cell">Creada por</th>
                                 <th className="px-4 py-3">Acciones</th>
                             </tr>
                         </thead>
@@ -130,9 +129,13 @@ export default function SalesInvoicesPage() {
                             {filtered.map((invoice) => {
                                 const isDraft = invoice.status === 'DRAFT';
                                 const draftDays = isDraft ? daysSince(invoice.createdAt) : 0;
+                                // Se puede editar un borrador, o una emitida sin cobros ni rectificativa (con motivo, en el formulario).
+                                const canEdit = isDraft || (invoice.status === 'PENDING'
+                                    && !invoice.rectifiedInvoiceNumber
+                                    && Number(invoice.pendingAmount) === Number(invoice.total));
 
                                 return (
-                                    <tr key={invoice.id} className="hover:bg-slate-50">
+                                    <ClickableRow key={invoice.id} to={`/sales-invoices/${invoice.id}`}>
                                         <td className="px-4 py-3 align-top">
                                             <div className="font-medium text-slate-900">
                                                 {invoice.number ?? <span className="text-slate-400">Sin número</span>}
@@ -191,30 +194,22 @@ export default function SalesInvoicesPage() {
                                             )}
                                         </td>
 
-                                        <td className="px-4 py-3 align-top text-slate-500">
+                                        <td className="hidden xl:table-cell px-4 py-3 align-top text-slate-500">
                                             {invoice.createdByUsername}
                                         </td>
 
                                         <td className="px-4 py-3 align-top">
-                                            <div className="flex gap-3">
-                                                <Link
-                                                    to={`/sales-invoices/${invoice.id}`}
-                                                    className="font-medium text-blue-600 hover:underline"
-                                                >
-                                                    Ver
-                                                </Link>
+                                            <div className="flex items-center gap-1">
+                                                <IconLink icon={Eye} label="Ver" tone="primary" to={`/sales-invoices/${invoice.id}`} />
+                                                {canEdit && (
+                                                    <IconLink icon={Pencil} label="Editar" to={`/sales-invoices/${invoice.id}/edit`} />
+                                                )}
                                                 {isDraft && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleDelete(invoice)}
-                                                        className="font-medium text-red-600 hover:underline"
-                                                    >
-                                                        Borrar
-                                                    </button>
+                                                    <IconButton icon={Trash2} label="Borrar" tone="danger" onClick={() => handleDelete(invoice)} />
                                                 )}
                                             </div>
                                         </td>
-                                    </tr>
+                                    </ClickableRow>
                                 );
                             })}
                         </tbody>

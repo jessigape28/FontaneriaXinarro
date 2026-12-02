@@ -21,6 +21,7 @@ import PurchaseInvoicesPage from './pages/PurchaseInvoicesPage';
 import PurchaseInvoiceDetailPage from './pages/PurchaseInvoiceDetailPage';
 import PurchaseInvoiceFormPage from './pages/PurchaseInvoiceFormPage';
 import ReportsPage from './pages/ReportsPage';
+import ProfilePage from './pages/ProfilePage';
 
 
 function App() {
@@ -75,6 +76,8 @@ function App() {
           <Route path="/purchase-invoices/:id/edit" element={<PurchaseInvoiceFormPage />} />
 
           <Route path="/reports" element={<ReportsPage />} />
+
+          <Route path="/profile" element={<ProfilePage />} />
         </Route>
       </Route>
 

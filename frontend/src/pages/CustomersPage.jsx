@@ -3,7 +3,12 @@ import { useCustomerStore } from '../store/customerStore';
 import { Link } from 'react-router-dom';
 import { formatProvince, TYPE_LABELS } from '../constants/enums';
 import { normalize } from '../utils/text';
-import { alertClass, TYPE_STYLES } from '../components/uiClasses';
+import { alertClass, TYPE_STYLES, buttonPrimary, tableCardClass, tableHeadClass } from "../components/uiClasses";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import ClickableRow from "../components/ClickableRow";
+import PageHeader from "../components/PageHeader";
+import { IconButton, IconLink } from "../components/RowActions";
+import SearchInput from "../components/SearchInput";
 
 export default function CustomersPage() {
     
@@ -54,23 +59,17 @@ export default function CustomersPage() {
 
     return (
     <section>
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-            <h2 className="text-2xl font-semibold">Clientes</h2>
-            <Link
-                to="/customers/new"
-                className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700"
-            >
-                Nuevo cliente
-            </Link>
-        </div>
-
-        <input
-            type="search"
-            placeholder="Buscar por nombre, DNI/CIF o dirección"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="mb-4 w-full max-w-md rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+        <PageHeader
+            title="Clientes"
+            subtitle="Particulares, empresas y comunidades a las que se emiten facturas de venta."
+            action={
+                <Link to="/customers/new" className={buttonPrimary}>
+                    <Plus size={18} aria-hidden="true" /> Nuevo cliente
+                </Link>
+            }
         />
+
+        <SearchInput value={search} onChange={setSearch} placeholder="Buscar por nombre, DNI/CIF o dirección" />
 
         {loading && <p className="text-slate-500">Cargando...</p>}
         {error && <p role="alert" className={alertClass}>{error}</p>}
@@ -85,22 +84,22 @@ export default function CustomersPage() {
         )}
 
         {filtered.length > 0 && (
-            <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+            <div className={tableCardClass}>
                 <table className="min-w-full divide-y divide-slate-200 text-sm">
-                    <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <thead className={tableHeadClass}>
                         <tr>
                             <th className="px-4 py-3">Cliente</th>
                             <th className="px-4 py-3">Tipo</th>
                             <th className="px-4 py-3">Contacto</th>
                             <th className="px-4 py-3">Direcciones</th>
-                            <th className="px-4 py-3">Administrador de fincas</th>
-                            <th className="px-4 py-3">Creado por</th>
+                            <th className="hidden px-4 py-3 xl:table-cell">Administrador de fincas</th>
+                            <th className="hidden px-4 py-3 xl:table-cell">Creado por</th>
                             <th className="px-4 py-3">Acciones</th>
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                         {filtered.map((customer) => (
-                            <tr key={customer.id} className="hover:bg-slate-50">
+                            <ClickableRow key={customer.id} to={`/customers/${customer.id}/edit`}>
                                 <td className="px-4 py-3 align-top">
                                     <div className="font-medium text-slate-900">
                                         {[customer.name, customer.surname].filter(Boolean).join(' ')}
@@ -136,34 +135,23 @@ export default function CustomersPage() {
                                     )}
                                 </td>
 
-                                <td className="px-4 py-3 align-top text-slate-600">
+                                <td className="hidden xl:table-cell px-4 py-3 align-top text-slate-600">
                                     {customer.propertyAdministratorName ?? (
                                         <span className="text-slate-400">—</span>
                                     )}
                                 </td>
 
-                                <td className="px-4 py-3 align-top text-slate-500">
+                                <td className="hidden xl:table-cell px-4 py-3 align-top text-slate-500">
                                     {customer.createdByUsername}
                                 </td>
 
                                 <td className="px-4 py-3 align-top">
-                                    <div className="flex gap-3">
-                                        <Link
-                                            to={`/customers/${customer.id}/edit`}
-                                            className="font-medium text-blue-600 hover:underline"
-                                        >
-                                            Editar
-                                        </Link>
-                                        <button
-                                            type="button"
-                                            onClick={() => handleDelete(customer)}
-                                            className="font-medium text-red-600 hover:underline"
-                                        >
-                                            Borrar
-                                        </button>
+                                    <div className="flex items-center gap-1">
+                                        <IconLink icon={Pencil} label="Editar" tone="primary" to={`/customers/${customer.id}/edit`} />
+                                        <IconButton icon={Trash2} label="Borrar" tone="danger" onClick={() => handleDelete(customer)} />
                                     </div>
                                 </td>
-                            </tr>
+                            </ClickableRow>
                         ))}
                     </tbody>
                 </table>
