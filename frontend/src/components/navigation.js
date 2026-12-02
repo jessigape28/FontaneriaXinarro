@@ -1,4 +1,4 @@
-import { ChartColumn, FileText, LayoutDashboard, Package, ShieldCheck, ShoppingBag, Truck, Users } from 'lucide-react';
+import { Building2, ChartColumn, FileText, LayoutDashboard, Package, ShieldCheck, ShoppingBag, Truck, Users } from 'lucide-react';
 
 /**
  * Menú lateral. badge enlaza un elemento con su contador del resumen general ('sales' o 'purchases').
@@ -23,6 +23,12 @@ export const NAV_GROUPS = [
             { to: '/property-administrators', label: 'Administradores', icon: ShieldCheck },
         ],
     },
+    {
+        label: 'Configuración',
+        items: [
+            { to: '/company', label: 'Datos de la empresa', icon: Building2 },
+        ],
+    },
 ];
 
 const SECTIONS = [
@@ -33,6 +39,7 @@ const SECTIONS = [
     { prefix: '/suppliers', label: 'Proveedores' },
     { prefix: '/items', label: 'Artículos' },
     { prefix: '/property-administrators', label: 'Administradores de fincas' },
+    { prefix: '/company', label: 'Datos de la empresa' },
     { prefix: '/profile', label: 'Mi perfil' },
 ];
 

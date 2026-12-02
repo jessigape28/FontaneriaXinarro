@@ -68,6 +68,12 @@
         <artifactId>h2</artifactId>
         <scope>test</scope>
     </dependency>
+    <!-- Generación de las facturas en PDF -->
+    <dependency>
+        <groupId>com.github.librepdf</groupId>
+        <artifactId>openpdf</artifactId>
+        <version>3.0.6</version>
+    </dependency>
 	<dependency>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-security</artifactId>

@@ -72,6 +72,10 @@ export default function SalesInvoiceFormPage() {
     const [reference, setReference] = useState('');
     const [notes, setNotes] = useState('');
     const [workDescription, setWorkDescription] = useState('');
+    // Dirección del cliente que saldrá en la factura. Vacío = la que corresponda por defecto (ver addressOptions).
+    const [billingAddressId, setBillingAddressId] = useState('');
+    // Al editar: el destinatario que la factura ya tiene guardado.
+    const [storedRecipient, setStoredRecipient] = useState(null);
     // Solo en modo edición de una factura ya emitida: su número y el motivo del cambio.
     const [isIssued, setIsIssued] = useState(false);
     const [invoiceNumber, setInvoiceNumber] = useState('');
@@ -108,6 +112,14 @@ export default function SalesInvoiceFormPage() {
                 setNotes(form.notes);
                 setWorkDescription(form.workDescription);
                 setLines(form.lines);
+                setBillingAddressId(invoice.billingAddressId != null ? String(invoice.billingAddressId) : '');
+                setStoredRecipient({
+                    customerId: form.customerId,
+                    addressId: invoice.billingAddressId != null ? String(invoice.billingAddressId) : '',
+                    address: invoice.billingStreet
+                        ? `${invoice.billingStreet}, ${invoice.billingPostalCode} ${invoice.billingTown}`
+                        : null,
+                });
             })
             .catch((err) => {
                 console.error(err);
@@ -123,6 +135,8 @@ export default function SalesInvoiceFormPage() {
     // Al elegir cliente, todas las líneas pasan al IVA de ese cliente (se puede cambiar línea a línea).
     const handleCustomerChange = (newCustomerId) => {
         setCustomerId(newCustomerId);
+        // La dirección elegida era del cliente anterior.
+        setBillingAddressId('');
 
         const customer = customers.find((candidate) => String(candidate.id) === newCustomerId);
         if (customer) {
@@ -183,6 +197,29 @@ export default function SalesInvoiceFormPage() {
         ].filter(Boolean).join(' '),
     }));
 
+    // Direcciones entre las que elegir: las del cliente. En una factura ya emitida que sigue con el mismo cliente,
+    // la opción de su dirección actual muestra lo que la factura tiene guardado, que es lo que se conserva.
+    const selectedCustomer = customers.find((customer) => String(customer.id) === customerId);
+    const customerAddresses = [...(selectedCustomer?.addresses ?? [])].sort((a, b) => a.id - b.id);
+
+    let addressOptions = customerAddresses.map((address) => ({
+        value: String(address.id),
+        label: `${address.alias ? `${address.alias}: ` : ''}${address.street}, ${address.postalCode} ${address.town}`,
+    }));
+
+    const keepsStored = isIssued && storedRecipient?.address && storedRecipient.customerId === customerId;
+    if (keepsStored) {
+        addressOptions = [
+            { value: storedRecipient.addressId, label: `La que figura en la factura: ${storedRecipient.address}` },
+            ...addressOptions.filter((option) => option.value !== storedRecipient.addressId),
+        ];
+    }
+
+    // Lo elegido, si sigue siendo una opción; si no (cliente nuevo, dirección borrada), la primera.
+    const effectiveAddressId = addressOptions.some((option) => option.value === billingAddressId)
+        ? billingAddressId
+        : (addressOptions[0]?.value ?? '');
+
     const itemOptions = items.map((item) => ({
         value: item.id,
         label: `${item.name} · ${formatCurrency(item.price)}`,
@@ -225,6 +262,7 @@ export default function SalesInvoiceFormPage() {
             notes: toNull(notes),
             workDescription: toNull(workDescription),
             reason: isIssued ? reason.trim() : null,
+            billingAddressId: effectiveAddressId ? Number(effectiveAddressId) : null,
             invoiceLines: lines.map((line) => ({
                 itemId: Number(line.itemId),
                 description: toNull(line.description),
@@ -314,6 +352,28 @@ export default function SalesInvoiceFormPage() {
                             emptyText="Ningún cliente coincide"
                         />
                     </Field>
+
+                    {customerId && (
+                        <Field label="Dirección que sale en la factura" htmlFor="billingAddressId" className="sm:col-span-2">
+                            {addressOptions.length === 0 ? (
+                                <p className="text-sm text-amber-700">
+                                    Este cliente no tiene direcciones: la factura saldrá sin dirección. Puedes añadirla
+                                    en su ficha.
+                                </p>
+                            ) : (
+                                <select
+                                    id="billingAddressId"
+                                    value={effectiveAddressId}
+                                    onChange={(e) => setBillingAddressId(e.target.value)}
+                                    className={inputClass}
+                                >
+                                    {addressOptions.map((option) => (
+                                        <option key={option.value} value={option.value}>{option.label}</option>
+                                    ))}
+                                </select>
+                            )}
+                        </Field>
+                    )}
 
                     <Field label="Plazo de pago" htmlFor="paymentTerm">
                         <select

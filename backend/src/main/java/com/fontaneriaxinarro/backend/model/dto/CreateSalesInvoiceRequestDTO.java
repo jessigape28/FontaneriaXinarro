@@ -12,7 +12,9 @@ public record CreateSalesInvoiceRequestDTO(
     String workDescription,
     List<CreateInvoiceLineRequestDTO> invoiceLines,
     // Motivo del cambio: obligatorio al editar una factura ya emitida, se ignora en los borradores.
-    String reason
+    String reason,
+    // Dirección del cliente que se imprime en la factura. Sin indicar, la primera del cliente.
+    Long billingAddressId
 ) {
 
 }

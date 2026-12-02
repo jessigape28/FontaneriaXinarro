@@ -184,7 +184,7 @@ class SalesInvoiceServiceTest extends IntegrationTest {
             Item item = newItem("1.00");
 
             return new CreateSalesInvoiceRequestDTO(customer.getId(), PaymentTerm.NET_30, "REF-1", null,
-                    "Trabajo nuevo", List.of(line(item, 1, unitPrice, IvaType.GENERAL_21)), reason);
+                    "Trabajo nuevo", List.of(line(item, 1, unitPrice, IvaType.GENERAL_21)), reason, null);
         }
 
         @Test
@@ -348,7 +348,7 @@ class SalesInvoiceServiceTest extends IntegrationTest {
 
             CreateSalesInvoiceRequestDTO edit = new CreateSalesInvoiceRequestDTO(customer.getId(),
                     PaymentTerm.CASH, null, null, null,
-                    List.of(line(newItem("1.00"), 1, null, IvaType.EXEMPT)), "Motivo");
+                    List.of(line(newItem("1.00"), 1, null, IvaType.EXEMPT)), "Motivo", null);
             assertThatThrownBy(() -> salesInvoiceService.update(rectification.id(), edit))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("rectificativa");

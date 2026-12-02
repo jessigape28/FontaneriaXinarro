@@ -6,6 +6,7 @@ import java.util.List;
 
 import com.fontaneriaxinarro.backend.model.enums.InvoiceStatus;
 import com.fontaneriaxinarro.backend.model.enums.PaymentTerm;
+import com.fontaneriaxinarro.backend.model.enums.Province;
 
 public record SalesInvoiceDTO(
     Long id,
@@ -34,5 +35,13 @@ public record SalesInvoiceDTO(
     String rectificationReason,
     // Si ha sido anulada por una rectificativa: cuál.
     Long rectifiedByInvoiceId,
-    String rectifiedByInvoiceNumber
+    String rectifiedByInvoiceNumber,
+    // Destinatario guardado en la factura (lo que se imprime). Null en las facturas anteriores a esta función.
+    String billingName,
+    String billingTaxId,
+    Long billingAddressId,
+    String billingStreet,
+    String billingPostalCode,
+    String billingTown,
+    Province billingProvince
 ) {}

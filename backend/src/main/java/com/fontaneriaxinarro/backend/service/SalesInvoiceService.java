@@ -19,6 +19,7 @@ import com.fontaneriaxinarro.backend.model.dto.SalesInvoiceDTO;
 import com.fontaneriaxinarro.backend.model.dto.SalesInvoiceSummaryDTO;
 import com.fontaneriaxinarro.backend.model.dto.InvoiceLineDTO;
 import com.fontaneriaxinarro.backend.model.dto.InvoicePaymentDTO;
+import com.fontaneriaxinarro.backend.model.entity.Address;
 import com.fontaneriaxinarro.backend.model.entity.Customer;
 import com.fontaneriaxinarro.backend.model.entity.Item;
 import com.fontaneriaxinarro.backend.model.entity.SalesInvoice;
@@ -174,7 +175,10 @@ public class SalesInvoiceService {
 
         String reference = request.reference() == null ? null : request.reference().trim();
 
+        Long previousCustomerId = salesInvoice.getCustomer() != null ? salesInvoice.getCustomer().getId() : null;
+
         salesInvoice.setCustomer(customer);
+        updateRecipient(salesInvoice, customer, request.billingAddressId(), previousCustomerId);
         salesInvoice.setPaymentTerm(request.paymentTerm());
         salesInvoice.setReference(reference == null || reference.isEmpty() ? null : reference);
         salesInvoice.setNotes(request.notes());
@@ -219,6 +223,69 @@ public class SalesInvoiceService {
         salesInvoice.setTotal(subtotal.add(ivaAmount));
     }
 
+    /**
+     * Guarda en la factura los datos del destinatario que se imprimirán. En un borrador se refrescan siempre; en una
+     * factura ya emitida solo si se cambia de cliente o de dirección (y entonces el cambio queda en el historial),
+     * de modo que editar después al cliente no altera lo que ya se facturó.
+     */
+    private void updateRecipient(SalesInvoice invoice, Customer customer, Long requestedAddressId,
+            Long previousCustomerId) {
+        boolean frozen = invoice.getStatus() != InvoiceStatus.DRAFT && invoice.getBillingName() != null;
+        boolean customerChanged = previousCustomerId != null && !previousCustomerId.equals(customer.getId());
+        boolean addressChanged = requestedAddressId != null
+                && !requestedAddressId.equals(invoice.getBillingAddressId());
+
+        if (frozen && !customerChanged && !addressChanged) {
+            return;
+        }
+
+        takeRecipientSnapshot(invoice, customer, requestedAddressId, false);
+    }
+
+    /**
+     * Copia a la factura el nombre, el NIF y la dirección del cliente. Si no se indica dirección, la primera del
+     * cliente (si tiene). keepAddressIfMissing: si la dirección pedida ya no existe, se conserva la que tenía la
+     * factura en vez de dar error (al emitir un borrador cuya dirección se borró entretanto).
+     */
+    private void takeRecipientSnapshot(SalesInvoice invoice, Customer customer, Long addressId,
+            boolean keepAddressIfMissing) {
+        invoice.setBillingName(fullName(customer));
+        invoice.setBillingTaxId(customer.getDniCif());
+
+        Address address;
+
+        if (addressId != null) {
+            address = customer.getAddresses().stream()
+                    .filter(candidate -> addressId.equals(candidate.getId()))
+                    .findFirst()
+                    .orElse(null);
+
+            if (address == null) {
+                if (keepAddressIfMissing) {
+                    return;
+                }
+
+                throw new IllegalArgumentException("La dirección elegida no pertenece al cliente");
+            }
+        } else {
+            address = customer.getAddresses().stream()
+                    .min(Comparator.comparing(Address::getId))
+                    .orElse(null);
+        }
+
+        invoice.setBillingAddressId(address != null ? address.getId() : null);
+        invoice.setBillingStreet(address != null ? address.getStreet() : null);
+        invoice.setBillingPostalCode(address != null ? address.getPostalCode() : null);
+        invoice.setBillingTown(address != null ? address.getTown() : null);
+        invoice.setBillingProvince(address != null ? address.getProvince() : null);
+    }
+
+    private String fullName(Customer customer) {
+        return customer.getSurname() == null || customer.getSurname().isBlank()
+                ? customer.getName()
+                : customer.getName() + " " + customer.getSurname();
+    }
+
     public void deleteSalesInvoice(Long id) {
         SalesInvoice salesInvoice = salesInvoiceRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("SalesInvoice not found: " + id));
@@ -253,6 +320,9 @@ public class SalesInvoiceService {
         salesInvoice.setNumber(invoiceNumberService.nextNumber(today.getYear()));
         salesInvoice.setIssueDate(today);
         salesInvoice.setStatus(InvoiceStatus.PENDING);
+
+        // Al emitir se fijan los datos del destinatario tal como están hoy.
+        takeRecipientSnapshot(salesInvoice, salesInvoice.getCustomer(), salesInvoice.getBillingAddressId(), true);
 
         salesInvoice.getPayments().add(buildPayment(salesInvoice, today));
 
@@ -292,6 +362,18 @@ public class SalesInvoiceService {
         rectification.setRectifiedInvoice(original);
         rectification.setRectificationReason(reason);
         rectification.setCustomer(original.getCustomer());
+        // La rectificativa lleva el mismo destinatario que la factura que anula.
+        if (original.getBillingName() != null) {
+            rectification.setBillingName(original.getBillingName());
+            rectification.setBillingTaxId(original.getBillingTaxId());
+            rectification.setBillingAddressId(original.getBillingAddressId());
+            rectification.setBillingStreet(original.getBillingStreet());
+            rectification.setBillingPostalCode(original.getBillingPostalCode());
+            rectification.setBillingTown(original.getBillingTown());
+            rectification.setBillingProvince(original.getBillingProvince());
+        } else {
+            takeRecipientSnapshot(rectification, original.getCustomer(), null, false);
+        }
         rectification.setPaymentTerm(original.getPaymentTerm());
         rectification.setReference(original.getReference());
         rectification.setWorkDescription(original.getWorkDescription());
@@ -533,7 +615,14 @@ public class SalesInvoiceService {
                 rectified != null ? rectified.getNumber() : null,
                 salesInvoice.getRectificationReason(),
                 rectifiedBy != null ? rectifiedBy.getId() : null,
-                rectifiedBy != null ? rectifiedBy.getNumber() : null);
+                rectifiedBy != null ? rectifiedBy.getNumber() : null,
+                salesInvoice.getBillingName(),
+                salesInvoice.getBillingTaxId(),
+                salesInvoice.getBillingAddressId(),
+                salesInvoice.getBillingStreet(),
+                salesInvoice.getBillingPostalCode(),
+                salesInvoice.getBillingTown(),
+                salesInvoice.getBillingProvince());
     }
 
     private SalesInvoiceSummaryDTO convertToSummaryDTO(SalesInvoice salesInvoice) {

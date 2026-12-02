@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.fontaneriaxinarro.backend.model.dto.CreateInvoiceLineRequestDTO;
 import com.fontaneriaxinarro.backend.model.dto.CreateSalesInvoiceRequestDTO;
 import com.fontaneriaxinarro.backend.model.dto.SalesInvoiceDTO;
+import com.fontaneriaxinarro.backend.model.entity.Address;
 import com.fontaneriaxinarro.backend.model.entity.Customer;
 import com.fontaneriaxinarro.backend.model.entity.Item;
 import com.fontaneriaxinarro.backend.model.entity.Supplier;
@@ -24,6 +25,7 @@ import com.fontaneriaxinarro.backend.model.enums.CustomerType;
 import com.fontaneriaxinarro.backend.model.enums.IvaType;
 import com.fontaneriaxinarro.backend.model.enums.PaymentOption;
 import com.fontaneriaxinarro.backend.model.enums.PaymentTerm;
+import com.fontaneriaxinarro.backend.model.enums.Province;
 import com.fontaneriaxinarro.backend.repository.ICustomerRepository;
 import com.fontaneriaxinarro.backend.repository.IItemRepository;
 import com.fontaneriaxinarro.backend.repository.ISupplierRepository;
@@ -82,6 +84,22 @@ public abstract class IntegrationTest {
         return customerRepository.save(customer);
     }
 
+    /** Añade una dirección al cliente (queda guardada con él). */
+    protected Address addAddress(Customer customer, String street, String town, String postalCode) {
+        Address address = new Address();
+        address.setAlias("Obra");
+        address.setStreet(street);
+        address.setTown(town);
+        address.setPostalCode(postalCode);
+        address.setProvince(Province.MADRID);
+        address.setCustomer(customer);
+        customer.getAddresses().add(address);
+        customerRepository.saveAndFlush(customer);
+
+        // Al guardar al cliente se persiste una copia de la dirección (la de arriba sigue sin id): se devuelve la guardada.
+        return customer.getAddresses().get(customer.getAddresses().size() - 1);
+    }
+
     protected Supplier newSupplier() {
         int n = COUNTER.incrementAndGet();
 
@@ -114,7 +132,7 @@ public abstract class IntegrationTest {
 
     protected SalesInvoiceDTO draft(Customer customer, PaymentTerm term, CreateInvoiceLineRequestDTO... lines) {
         return salesInvoiceService.createDraft(new CreateSalesInvoiceRequestDTO(
-                customer.getId(), term, null, null, null, List.of(lines), null));
+                customer.getId(), term, null, null, null, List.of(lines), null, null));
     }
 
     /** Factura de venta emitida (con número) de un solo artículo de 100 € al 21 %. */

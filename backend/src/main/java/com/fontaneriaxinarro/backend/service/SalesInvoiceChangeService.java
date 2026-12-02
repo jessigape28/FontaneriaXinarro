@@ -102,6 +102,7 @@ public class SalesInvoiceChangeService {
             changes.add("Cliente: " + customerLabel(before) + " → " + customerLabel(after));
         }
 
+        addIfDifferent(changes, "Dirección de facturación", addressLabel(before), addressLabel(after));
         addIfDifferent(changes, "Plazo de pago", termLabel(before.paymentTerm()), termLabel(after.paymentTerm()));
         addIfDifferent(changes, "Referencia", before.reference(), after.reference());
         addIfDifferent(changes, "Notas", before.notes(), after.notes());
@@ -192,6 +193,14 @@ public class SalesInvoiceChangeService {
         return invoice.customerSurname() == null || invoice.customerSurname().isBlank()
                 ? invoice.customerName()
                 : invoice.customerName() + " " + invoice.customerSurname();
+    }
+
+    private String addressLabel(SalesInvoiceDTO invoice) {
+        if (invoice.billingStreet() == null) {
+            return null;
+        }
+
+        return invoice.billingStreet() + ", " + invoice.billingPostalCode() + " " + invoice.billingTown();
     }
 
     private String money(BigDecimal value) {

@@ -25,6 +25,10 @@ export const collectSalesInvoicePayment = (id, paymentId, payment) =>
 export const undoSalesInvoicePayment = (id, paymentId, reason) =>
     api.post(`/sales-invoices/${id}/payments/${paymentId}/undo`, { reason }).then((response) => response.data);
 
+// El PDF llega como archivo (blob). download=true pide que el servidor lo ofrezca como descarga.
+export const getSalesInvoicePdf = (id) =>
+    api.get(`/sales-invoices/${id}/pdf`, { responseType: 'blob' }).then((response) => response.data);
+
 export const issueSalesInvoice = (id) =>
     api.post(`/sales-invoices/${id}/issue`).then((response) => response.data);
 

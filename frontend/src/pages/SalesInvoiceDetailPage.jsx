@@ -8,10 +8,12 @@ import {
     rectifySalesInvoice,
     undoSalesInvoicePayment,
 } from "../api/salesInvoices";
+import { Download, Printer } from "lucide-react";
 import { formatCurrency, formatDate, formatDateTime } from "../utils/format";
+import { downloadInvoicePdf, openInvoicePdf } from "../utils/invoicePdf";
 import InvoicePaymentsCard from "../components/InvoicePaymentsCard";
 import { alertClass, buttonPrimary, buttonSecondary, cardClass, INVOICE_STATUS_STYLES } from "../components/uiClasses";
-import { INVOICE_STATUS_LABELS, IVA_TYPE_LABELS, PAYMENT_TERM_LABELS } from "../constants/enums";
+import { formatProvince, INVOICE_STATUS_LABELS, IVA_TYPE_LABELS, PAYMENT_TERM_LABELS } from "../constants/enums";
 
 function Info({ label, children }) {
     return (
@@ -37,6 +39,8 @@ function SalesInvoiceDetail({ id }) {
     const [rectifyReason, setRectifyReason] = useState('');
     const [rectifyError, setRectifyError] = useState(null);
     const [rectifying, setRectifying] = useState(false);
+    const [pdfBusy, setPdfBusy] = useState(false);
+    const [pdfError, setPdfError] = useState(null);
 
     // El historial es un extra: si falla, la factura se sigue viendo igual.
     const loadChanges = () =>
@@ -135,7 +139,27 @@ function SalesInvoiceDetail({ id }) {
         loadChanges();
     };
 
-    const customerName = [invoice.customerName, invoice.customerSurname].filter(Boolean).join(' ');
+    const handlePdf = async (action) => {
+        setPdfError(null);
+        setPdfBusy(true);
+
+        try {
+            await action(invoice);
+        } catch (err) {
+            setPdfError(err.message);
+        } finally {
+            setPdfBusy(false);
+        }
+    };
+
+    // Se muestra el destinatario guardado en la factura (el que se imprime); las anteriores a esa función
+    // no lo tienen y muestran el nombre actual del cliente.
+    const customerName = invoice.billingName
+        ?? [invoice.customerName, invoice.customerSurname].filter(Boolean).join(' ');
+    const billingAddress = invoice.billingStreet
+        ? `${invoice.billingStreet}, ${invoice.billingPostalCode} ${invoice.billingTown}` +
+            (invoice.billingProvince ? ` (${formatProvince(invoice.billingProvince)})` : '')
+        : null;
     const paidAmount = invoice.payments
         .filter((payment) => payment.paid)
         .reduce((sum, payment) => sum + Number(payment.amount), 0);
@@ -164,8 +188,24 @@ function SalesInvoiceDetail({ id }) {
                     {INVOICE_STATUS_LABELS[invoice.status]}
                 </span>
 
-                {(canEdit || canRectify) && (
-                    <div className="ml-auto flex gap-3">
+                <div className="ml-auto flex flex-wrap gap-3">
+                        <button
+                            type="button"
+                            onClick={() => handlePdf(openInvoicePdf)}
+                            disabled={pdfBusy}
+                            // En una factura emitida es la acción principal; en un borrador lo es "Emitir".
+                            className={invoice.status === 'DRAFT' ? buttonSecondary : buttonPrimary}
+                        >
+                            <Printer size={16} aria-hidden="true" /> Imprimir / ver PDF
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => handlePdf(downloadInvoicePdf)}
+                            disabled={pdfBusy}
+                            className={buttonSecondary}
+                        >
+                            <Download size={16} aria-hidden="true" /> Descargar PDF
+                        </button>
                         {canEdit && (
                             <Link to={`/sales-invoices/${invoice.id}/edit`} className={buttonSecondary}>
                                 Editar
@@ -190,11 +230,22 @@ function SalesInvoiceDetail({ id }) {
                                 {issuing ? 'Emitiendo...' : 'Emitir factura'}
                             </button>
                         )}
-                    </div>
-                )}
+                </div>
             </div>
 
             {issueError && <p role="alert" className={alertClass}>{issueError}</p>}
+
+            {pdfError && (
+                <p role="alert" className={alertClass}>
+                    {pdfError}.
+                    {pdfError.includes('datos de la empresa') && (
+                        <>
+                            {' '}
+                            <Link to="/company" className="font-semibold underline">Ir a Datos de la empresa</Link>
+                        </>
+                    )}
+                </p>
+            )}
 
             {isRectification && (
                 <section className="rounded-lg border border-slate-300 bg-slate-100 p-4 text-sm text-slate-800">
@@ -267,6 +318,8 @@ function SalesInvoiceDetail({ id }) {
             <section className={cardClass}>
                 <dl className="grid gap-4 sm:grid-cols-3">
                     <Info label="Cliente">{customerName}</Info>
+                    <Info label="NIF/CIF">{invoice.billingTaxId}</Info>
+                    <Info label="Dirección en la factura">{billingAddress}</Info>
                     <Info label="Referencia">{invoice.reference}</Info>
                     <Info label="Plazo de pago">{PAYMENT_TERM_LABELS[invoice.paymentTerm]}</Info>
                     <Info label="Creada por">{invoice.createdByUsername}</Info>

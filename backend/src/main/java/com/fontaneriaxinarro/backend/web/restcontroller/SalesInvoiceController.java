@@ -1,8 +1,13 @@
 package com.fontaneriaxinarro.backend.web.restcontroller;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -11,6 +16,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.fontaneriaxinarro.backend.model.dto.CreateSalesInvoiceRequestDTO;
@@ -20,6 +26,7 @@ import com.fontaneriaxinarro.backend.model.dto.UndoPaymentRequestDTO;
 import com.fontaneriaxinarro.backend.model.dto.SalesInvoiceChangeDTO;
 import com.fontaneriaxinarro.backend.model.dto.SalesInvoiceDTO;
 import com.fontaneriaxinarro.backend.model.dto.SalesInvoiceSummaryDTO;
+import com.fontaneriaxinarro.backend.service.InvoicePdfService;
 import com.fontaneriaxinarro.backend.service.SalesInvoiceService;
 
 @RestController
@@ -27,9 +34,11 @@ import com.fontaneriaxinarro.backend.service.SalesInvoiceService;
 public class SalesInvoiceController {
 
     private final SalesInvoiceService salesInvoiceService;
+    private final InvoicePdfService invoicePdfService;
 
-    public SalesInvoiceController(SalesInvoiceService salesInvoiceService) {
+    public SalesInvoiceController(SalesInvoiceService salesInvoiceService, InvoicePdfService invoicePdfService) {
         this.salesInvoiceService = salesInvoiceService;
+        this.invoicePdfService = invoicePdfService;
     }
 
     @GetMapping
@@ -78,6 +87,25 @@ public class SalesInvoiceController {
     public SalesInvoiceDTO undoPayment(@PathVariable Long id, @PathVariable Long paymentId,
             @RequestBody UndoPaymentRequestDTO request) {
         return salesInvoiceService.undoPayment(id, paymentId, request.reason());
+    }
+
+    /**
+     * El PDF de la factura. Por defecto se ofrece para verlo en el navegador (desde su visor se puede imprimir);
+     * con download=true, para descargarlo.
+     */
+    @GetMapping("/{id}/pdf")
+    public ResponseEntity<byte[]> pdf(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean download) {
+        InvoicePdfService.PdfDocument pdf = invoicePdfService.salesInvoicePdf(id);
+
+        ContentDisposition disposition = (download ? ContentDisposition.attachment() : ContentDisposition.inline())
+                .filename(pdf.fileName(), StandardCharsets.UTF_8)
+                .build();
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .cacheControl(CacheControl.noStore())
+                .body(pdf.content());
     }
 
     @PostMapping("/{id}/issue")

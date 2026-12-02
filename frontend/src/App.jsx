@@ -22,6 +22,7 @@ import PurchaseInvoiceDetailPage from './pages/PurchaseInvoiceDetailPage';
 import PurchaseInvoiceFormPage from './pages/PurchaseInvoiceFormPage';
 import ReportsPage from './pages/ReportsPage';
 import ProfilePage from './pages/ProfilePage';
+import CompanyPage from './pages/CompanyPage';
 
 
 function App() {
@@ -77,6 +78,7 @@ function App() {
 
           <Route path="/reports" element={<ReportsPage />} />
 
+          <Route path="/company" element={<CompanyPage />} />
           <Route path="/profile" element={<ProfilePage />} />
         </Route>
       </Route>

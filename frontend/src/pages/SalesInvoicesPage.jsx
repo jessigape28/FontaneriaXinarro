@@ -4,7 +4,8 @@ import { useSalesInvoiceStore } from "../store/salesInvoiceStore";
 import { normalize } from "../utils/text";
 import { daysSince, formatCurrency, formatDate } from "../utils/format";
 import { alertClass, INVOICE_STATUS_STYLES, inputClass, buttonPrimary, tableCardClass, tableHeadClass } from "../components/uiClasses";
-import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
+import { Eye, Pencil, Plus, Printer, Trash2 } from "lucide-react";
+import { openInvoicePdf } from "../utils/invoicePdf";
 import ClickableRow from "../components/ClickableRow";
 import PageHeader from "../components/PageHeader";
 import { IconButton, IconLink } from "../components/RowActions";
@@ -33,7 +34,7 @@ export default function SalesInvoicesPage() {
 
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
-    const [deleteError, setDeleteError] = useState(null);
+    const [actionError, setActionError] = useState(null);
 
     useEffect(() => {
         fetchSalesInvoices();
@@ -59,16 +60,26 @@ export default function SalesInvoicesPage() {
         return fields.some((value) => normalize(value).includes(searchWord));
     });
 
+    const handlePrint = async (invoice) => {
+        setActionError(null);
+
+        try {
+            await openInvoicePdf(invoice);
+        } catch (err) {
+            setActionError(err.message);
+        }
+    };
+
     const handleDelete = async (invoice) => {
         if (!window.confirm('¿Borrar este borrador? Esta acción no se puede deshacer.'))
             return;
 
-        setDeleteError(null);
+        setActionError(null);
 
         try {
             await removeSalesInvoice(invoice.id);
         } catch (err) {
-            setDeleteError(err.response?.data?.message ?? 'No se ha podido borrar la factura');
+            setActionError(err.response?.data?.message ?? 'No se ha podido borrar la factura');
         }
     };
 
@@ -102,7 +113,7 @@ export default function SalesInvoicesPage() {
 
             {loading && <p className="text-slate-500">Cargando...</p>}
             {error && <p role="alert" className={alertClass}>{error}</p>}
-            {deleteError && <p role="alert" className={`${alertClass} mb-4`}>{deleteError}</p>}
+            {actionError && <p role="alert" className={`${alertClass} mb-4`}>{actionError}</p>}
 
             {!loading && !error && filtered.length === 0 && (
                 <p className="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-10 text-center text-slate-500">
@@ -201,6 +212,7 @@ export default function SalesInvoicesPage() {
                                         <td className="px-4 py-3 align-top">
                                             <div className="flex items-center gap-1">
                                                 <IconLink icon={Eye} label="Ver" tone="primary" to={`/sales-invoices/${invoice.id}`} />
+                                                <IconButton icon={Printer} label="Imprimir / ver PDF" onClick={() => handlePrint(invoice)} />
                                                 {canEdit && (
                                                     <IconLink icon={Pencil} label="Editar" to={`/sales-invoices/${invoice.id}/edit`} />
                                                 )}
