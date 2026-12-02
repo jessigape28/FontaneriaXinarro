@@ -42,13 +42,15 @@ public class SalesInvoiceService {
     private final CurrentUserProvider currentUserProvider;
     private final InvoiceNumberService invoiceNumberService;
     private final SalesInvoiceChangeService salesInvoiceChangeService;
+    private final IssuerSnapshotService issuerSnapshotService;
 
     public SalesInvoiceService(ISalesInvoiceRepository salesInvoiceRepository,
             ICustomerRepository customerRepository,
             IItemRepository itemRepository,
             CurrentUserProvider currentUserProvider,
             InvoiceNumberService invoiceNumberService,
-            SalesInvoiceChangeService salesInvoiceChangeService) {
+            SalesInvoiceChangeService salesInvoiceChangeService,
+            IssuerSnapshotService issuerSnapshotService) {
 
         this.salesInvoiceRepository = salesInvoiceRepository;
         this.customerRepository = customerRepository;
@@ -56,6 +58,7 @@ public class SalesInvoiceService {
         this.currentUserProvider = currentUserProvider;
         this.invoiceNumberService = invoiceNumberService;
         this.salesInvoiceChangeService = salesInvoiceChangeService;
+        this.issuerSnapshotService = issuerSnapshotService;
     }
 
     public List<SalesInvoiceSummaryDTO> findAll() {
@@ -321,8 +324,9 @@ public class SalesInvoiceService {
         salesInvoice.setIssueDate(today);
         salesInvoice.setStatus(InvoiceStatus.PENDING);
 
-        // Al emitir se fijan los datos del destinatario tal como están hoy.
+        // Al emitir se fijan los datos del destinatario y los de la empresa tal como están hoy.
         takeRecipientSnapshot(salesInvoice, salesInvoice.getCustomer(), salesInvoice.getBillingAddressId(), true);
+        salesInvoice.setIssuer(issuerSnapshotService.currentSnapshot().orElse(null));
 
         salesInvoice.getPayments().add(buildPayment(salesInvoice, today));
 
@@ -362,6 +366,8 @@ public class SalesInvoiceService {
         rectification.setRectifiedInvoice(original);
         rectification.setRectificationReason(reason);
         rectification.setCustomer(original.getCustomer());
+        // Es un documento que se emite hoy: lleva los datos actuales de la empresa.
+        rectification.setIssuer(issuerSnapshotService.currentSnapshot().orElse(null));
         // La rectificativa lleva el mismo destinatario que la factura que anula.
         if (original.getBillingName() != null) {
             rectification.setBillingName(original.getBillingName());

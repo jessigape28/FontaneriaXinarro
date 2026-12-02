@@ -166,17 +166,18 @@ class InvoicePdfServiceTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("el logotipo, si lo hay, va dentro del PDF")
+    @DisplayName("el logotipo, si lo hay al emitir, va dentro del PDF")
     void logoIsEmbedded() throws IOException {
         configureCompany();
-        SalesInvoiceDTO invoice = issuedWithWork(customerWithAddress());
-
-        byte[] without = pdfService.salesInvoicePdf(invoice.id()).content();
-        assertThat(new String(without, StandardCharsets.ISO_8859_1)).doesNotContainPattern("/Subtype\s*/Image");
+        SalesInvoiceDTO without = issuedWithWork(customerWithAddress());
 
         companyService.saveLogo(png());
-        byte[] with = pdfService.salesInvoicePdf(invoice.id()).content();
-        assertThat(new String(with, StandardCharsets.ISO_8859_1)).containsPattern("/Subtype\s*/Image");
+        SalesInvoiceDTO with = issuedWithWork(customerWithAddress());
+
+        assertThat(new String(pdfService.salesInvoicePdf(without.id()).content(), StandardCharsets.ISO_8859_1))
+                .doesNotContainPattern("/Subtype\s*/Image");
+        assertThat(new String(pdfService.salesInvoicePdf(with.id()).content(), StandardCharsets.ISO_8859_1))
+                .containsPattern("/Subtype\s*/Image");
     }
 
     @Test

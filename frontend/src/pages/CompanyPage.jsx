@@ -125,7 +125,7 @@ export default function CompanyPage() {
         <div className="mx-auto max-w-3xl space-y-6">
             <PageHeader
                 title="Datos de la empresa"
-                subtitle="Tu empresa: los datos que salen en la cabecera de las facturas que emites."
+                subtitle="Los datos que salen en tus facturas. Los cambios, logotipo incluido, solo afectan a las facturas que emitas a partir de ahora."
             />
 
             {!configured && (

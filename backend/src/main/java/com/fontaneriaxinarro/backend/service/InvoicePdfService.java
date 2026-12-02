@@ -41,6 +41,7 @@ import com.fontaneriaxinarro.backend.exception.ResourceNotFoundException;
 import com.fontaneriaxinarro.backend.model.dto.CompanyDTO;
 import com.fontaneriaxinarro.backend.model.dto.VatBreakdownDTO;
 import com.fontaneriaxinarro.backend.model.entity.Customer;
+import com.fontaneriaxinarro.backend.model.entity.IssuerSnapshot;
 import com.fontaneriaxinarro.backend.model.entity.SalesInvoice;
 import com.fontaneriaxinarro.backend.model.entity.SalesInvoiceLine;
 import com.fontaneriaxinarro.backend.model.entity.SalesInvoicePayment;
@@ -99,16 +100,32 @@ public class InvoicePdfService {
 
         boolean draft = invoice.getStatus() == InvoiceStatus.DRAFT;
 
+        // Los datos de la empresa fijados al emitir la factura; los borradores usan los actuales.
+        IssuerSnapshot issuer = invoice.getIssuer();
+
         // Una factura emitida sin los datos del emisor no es una factura válida; un borrador sí se puede ver.
-        if (!draft && !companyService.isConfigured()) {
+        if (!draft && issuer == null && !companyService.isConfigured()) {
             throw new IllegalArgumentException(
                     "Rellena los datos de la empresa (razón social y NIF) antes de imprimir facturas emitidas");
         }
 
-        byte[] content = render(invoice, companyService.get(), companyService.findLogo());
+        byte[] content = issuer != null
+                ? render(invoice, companyOf(issuer), logoOf(issuer))
+                : render(invoice, companyService.get(), companyService.findLogo());
         String fileName = draft ? "Borrador-" + invoice.getId() + ".pdf" : invoice.getNumber() + ".pdf";
 
         return new PdfDocument(fileName, content);
+    }
+
+    private CompanyDTO companyOf(IssuerSnapshot issuer) {
+        return new CompanyDTO(issuer.getLegalName(), issuer.getTradeName(), issuer.getTaxId(), issuer.getAddress(),
+                issuer.getPostalCode(), issuer.getTown(), issuer.getProvince(), issuer.getPhone(), issuer.getEmail(),
+                issuer.getWebsite(), issuer.getIban(), issuer.getInvoiceFooter());
+    }
+
+    private Optional<CompanyService.Logo> logoOf(IssuerSnapshot issuer) {
+        return Optional.ofNullable(issuer.getLogo())
+                .map(logo -> new CompanyService.Logo(logo, issuer.getLogoContentType()));
     }
 
     // ------------------------------------------------------------------------------------------------ documento

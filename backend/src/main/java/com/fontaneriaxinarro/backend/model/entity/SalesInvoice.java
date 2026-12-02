@@ -10,6 +10,7 @@ import com.fontaneriaxinarro.backend.model.enums.Province;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -47,6 +48,12 @@ public class SalesInvoice extends Invoice{
     @ManyToOne
     @JoinColumn(name = "customer_id", nullable = false)
     private Customer customer;
+
+    // Los datos de la empresa emisora tal como estaban al emitir la factura. Null en los borradores. LAZY: la
+    // copia lleva el logotipo y no hace falta para listar facturas.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "issuer_snapshot_id")
+    private IssuerSnapshot issuer;
 
     /*
      * Datos del destinatario tal como estaban al emitir la factura. Se guardan en la propia factura porque, si

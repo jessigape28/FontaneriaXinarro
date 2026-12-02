@@ -20,6 +20,9 @@ public interface ISalesInvoiceRepository extends JpaRepository<SalesInvoice, Lon
 
     List<SalesInvoice> findByStatusNot(InvoiceStatus status);
 
+    // Facturas (todas menos las del estado indicado) que aún no tienen fijados los datos de la empresa.
+    List<SalesInvoice> findByStatusNotAndIssuerIsNull(InvoiceStatus status);
+
     List<SalesInvoice> findByIssueDateBetween(LocalDate startDate, LocalDate endDate);
 
     boolean existsByCustomerId(Long customerId);

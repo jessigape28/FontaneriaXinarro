@@ -30,9 +30,11 @@ public class CompanyService {
     private static final Pattern EMAIL = Pattern.compile("[^@\\s]+@[^@\\s]+\\.[^@\\s]+");
 
     private final ICompanyRepository companyRepository;
+    private final IssuerSnapshotService issuerSnapshotService;
 
-    public CompanyService(ICompanyRepository companyRepository) {
+    public CompanyService(ICompanyRepository companyRepository, IssuerSnapshotService issuerSnapshotService) {
         this.companyRepository = companyRepository;
+        this.issuerSnapshotService = issuerSnapshotService;
     }
 
     /** Los datos guardados, o una ficha vacía si todavía no se ha rellenado. */
@@ -77,6 +79,9 @@ public class CompanyService {
         if (iban != null && !IbanValidator.isValid(iban)) {
             throw new IllegalArgumentException("El IBAN no es válido. Revisa que esté completo");
         }
+
+        // Las facturas ya emitidas conservan los datos de antes del cambio.
+        issuerSnapshotService.freezeIssuedInvoices();
 
         Company company = companyRepository.findFirstByOrderByIdAsc().orElseGet(Company::new);
         company.setLegalName(legalName);
@@ -132,6 +137,8 @@ public class CompanyService {
 
         checkImageSize(data);
 
+        issuerSnapshotService.freezeIssuedInvoices();
+
         company.setLogo(data);
         company.setLogoContentType(contentType);
         companyRepository.save(company);
@@ -139,6 +146,8 @@ public class CompanyService {
 
     @Transactional
     public void deleteLogo() {
+        issuerSnapshotService.freezeIssuedInvoices();
+
         companyRepository.findFirstByOrderByIdAsc().ifPresent(company -> {
             company.setLogo(null);
             company.setLogoContentType(null);
