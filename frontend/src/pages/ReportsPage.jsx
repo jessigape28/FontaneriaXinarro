@@ -10,6 +10,7 @@ import { useCustomerStore } from "../store/customerStore";
 import { usePurchaseInvoiceStore } from "../store/purchaseInvoiceStore";
 import { useSalesInvoiceStore } from "../store/salesInvoiceStore";
 import { useSupplierStore } from "../store/supplierStore";
+import ClickableRow from "../components/ClickableRow";
 import SearchSelect from "../components/SearchSelect";
 import { alertClass, buttonSecondary, cardClass, inputClass } from "../components/uiClasses";
 import { INVOICE_STATUS_LABELS, IVA_TYPE_LABELS, PAYMENT_OPTION_LABELS } from "../constants/enums";
@@ -133,6 +134,18 @@ const CONFIG = {
     },
 };
 
+// Los filtros se recuerdan mientras dure la pestaña: así, al abrir una factura desde el listado y volver atrás,
+// el listado sigue como estaba.
+const FILTERS_KEY = 'reportFilters';
+
+const readSavedFilters = () => {
+    try {
+        return JSON.parse(sessionStorage.getItem(FILTERS_KEY));
+    } catch {
+        return null;
+    }
+};
+
 export default function ReportsPage() {
     const [searchParams, setSearchParams] = useSearchParams();
     const type = searchParams.get('type') === 'purchase' ? 'purchase' : 'sales';
@@ -146,14 +159,20 @@ export default function ReportsPage() {
     // límite de fechas, para que estas no la oculten.
     const arrivedFromInvoice = Boolean(searchParams.get('invoiceId'));
 
-    const [year, setYear] = useState(String(currentYear));
-    const [from, setFrom] = useState(arrivedFromInvoice ? '' : initialFrom);
-    const [to, setTo] = useState(arrivedFromInvoice ? '' : initialTo);
-    const [partyId, setPartyId] = useState('');
-    const [invoiceId, setInvoiceId] = useState(searchParams.get('invoiceId') ?? '');
-    const [paid, setPaid] = useState('');
+    const [saved] = useState(() => (arrivedFromInvoice ? null : readSavedFilters()));
+    // El cliente/proveedor y la factura elegidos solo valen si son del mismo tipo (ventas o compras).
+    const savedSameType = saved?.type === type;
+
+    const [year, setYear] = useState(saved?.year ?? String(currentYear));
+    const [from, setFrom] = useState(arrivedFromInvoice ? '' : (saved?.from ?? initialFrom));
+    const [to, setTo] = useState(arrivedFromInvoice ? '' : (saved?.to ?? initialTo));
+    const [partyId, setPartyId] = useState(savedSameType ? saved.partyId : '');
+    const [invoiceId, setInvoiceId] = useState(searchParams.get('invoiceId') ?? (savedSameType ? saved.invoiceId : ''));
+    const [paid, setPaid] = useState(saved?.paid ?? '');
     const [exporting, setExporting] = useState(false);
     const [exportError, setExportError] = useState(null);
+    // El último archivo generado: { url, fileName, key }, para ofrecer un enlace por si la descarga no saltó sola.
+    const [exported, setExported] = useState(null);
     const [result, setResult] = useState({ key: null, data: null, error: null });
 
     const customers = useCustomerStore((state) => state.customers);
@@ -174,6 +193,21 @@ export default function ReportsPage() {
             fetchPurchaseInvoices();
         }
     }, [type, fetchCustomers, fetchSalesInvoices, fetchSuppliers, fetchPurchaseInvoices]);
+
+    useEffect(() => {
+        try {
+            sessionStorage.setItem(FILTERS_KEY, JSON.stringify({ type, year, from, to, partyId, invoiceId, paid }));
+        } catch {
+            // Sin almacenamiento disponible: los filtros no se recuerdan.
+        }
+    }, [type, year, from, to, partyId, invoiceId, paid]);
+
+    // Libera el archivo anterior al generar otro o al salir de la pantalla.
+    useEffect(() => {
+        if (!exported) return undefined;
+
+        return () => URL.revokeObjectURL(exported.url);
+    }, [exported]);
 
     const query = useMemo(
         () => tab === 'invoices'
@@ -298,14 +332,18 @@ export default function ReportsPage() {
 
     const handleExport = async (format) => {
         setExportError(null);
+        setExported(null);
         setExporting(true);
 
         try {
-            if (format === 'excel') await exportExcel(exportOptions());
-            else await exportPdf(exportOptions());
+            const exportFile = format === 'excel' ? exportExcel : exportPdf;
+            const file = await exportFile(exportOptions());
+
+            setExported({ ...file, key: queryKey });
         } catch (err) {
             console.error(err);
-            setExportError('No se ha podido generar el archivo');
+            // Se enseña la causa: sin ella no hay forma de saber qué ha fallado.
+            setExportError(`No se ha podido generar el archivo: ${err.message}. Recarga la página (F5) y vuelve a intentarlo.`);
         } finally {
             setExporting(false);
         }
@@ -491,6 +529,15 @@ export default function ReportsPage() {
 
             {result.error && !loading && <p role="alert" className={alertClass}>{result.error}</p>}
             {exportError && <p role="alert" className={alertClass}>{exportError}</p>}
+            {exported && exported.key === queryKey && (
+                <p role="status" className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
+                    Archivo generado: busca <strong>{exported.fileName}</strong> en tus descargas. Si no se ha descargado,{' '}
+                    <a href={exported.url} download={exported.fileName} className="font-semibold underline">
+                        pulsa aquí
+                    </a>
+                    .
+                </p>
+            )}
             {loading && <p className="text-slate-500">Cargando...</p>}
 
             {data && (
@@ -498,6 +545,7 @@ export default function ReportsPage() {
                     <div className="flex flex-wrap items-center gap-3">
                         <p className="text-sm text-slate-600">
                             {rows.length} {rows.length === 1 ? 'fila' : 'filas'}
+                            {rows.length > 0 && ' · haz clic en una para abrir la factura'}
                             {tab === 'payments' && (
                                 <>
                                     {' · '}{config.paidTotalWord}: <span className="font-medium text-green-700">{formatCurrency(data.totalPaid)}</span>
@@ -546,7 +594,10 @@ export default function ReportsPage() {
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
                                     {rows.map((row) => (
-                                        <tr key={row.paymentId ?? row.id} className="hover:bg-slate-50">
+                                        <ClickableRow
+                                            key={row.paymentId ?? row.id}
+                                            to={`/${type}-invoices/${row.invoiceId ?? row.id}`}
+                                        >
                                             {columns.map((column) => (
                                                 <td
                                                     key={column.key}
@@ -555,7 +606,7 @@ export default function ReportsPage() {
                                                     {textValue(column, row) || <span className="text-slate-300">—</span>}
                                                 </td>
                                             ))}
-                                        </tr>
+                                        </ClickableRow>
                                     ))}
                                 </tbody>
                                 {invoiceTotals && (

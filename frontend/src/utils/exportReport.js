@@ -32,6 +32,8 @@ const excelValue = (column, row) => {
     return textValue(column, row);
 };
 
+// Lanza la descarga y devuelve { url, fileName }, para ofrecer además un enlace manual. La dirección no se libera
+// aquí: algunos navegadores cancelan la descarga si desaparece nada más pulsar. La libera quien llama.
 const saveBlob = (blob, fileName) => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -41,7 +43,8 @@ const saveBlob = (blob, fileName) => {
     document.body.appendChild(link);
     link.click();
     link.remove();
-    URL.revokeObjectURL(url);
+
+    return { url, fileName };
 };
 
 // Las librerías pesan bastante: solo se descargan cuando alguien pulsa "Excel" o "PDF".
@@ -101,7 +104,7 @@ export async function exportExcel({ fileName, sheetName, title, subtitle, column
 
     const buffer = await workbook.xlsx.writeBuffer();
 
-    saveBlob(
+    return saveBlob(
         new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
         `${fileName}.xlsx`
     );
@@ -158,5 +161,5 @@ export async function exportPdf({ fileName, title, subtitle, columns, rows, tota
         });
     }
 
-    doc.save(`${fileName}.pdf`);
+    return saveBlob(doc.output('blob'), `${fileName}.pdf`);
 }
